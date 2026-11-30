@@ -14,6 +14,7 @@ interface MusicCatalogPort {
     fun observeTracksByAlbum(albumId: AlbumId): Flow<List<Track>>
     fun observeTracksByArtist(artistId: ArtistId): Flow<List<Track>>
     fun observeSelectedFolder(): Flow<String?>
+    suspend fun hasCachedTracks(): Boolean
     suspend fun setSelectedFolder(folderUri: String?): Result<Unit>
     suspend fun refreshLocalLibrary(): Result<Unit>
 }

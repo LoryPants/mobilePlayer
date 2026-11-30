@@ -64,6 +64,7 @@ fun TracksTab(
     playlists: List<Playlist>,
     currentPlayingTrackId: TrackId?,
     selectedFolderName: String?,
+    hasLoadedCatalog: Boolean = true,
     onPickFolderClick: () -> Unit,
     onTrackClick: (Track) -> Unit,
     onToggleFavorite: (Track) -> Unit,
@@ -73,36 +74,40 @@ fun TracksTab(
     modifier: Modifier = Modifier
 ) {
     if (tracks.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+        if (!hasLoadedCatalog) {
+            Box(modifier = modifier.fillMaxSize())
+        } else {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.FolderOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = if (selectedFolderName != null) {
-                        "Nessun file MP3 trovato nella cartella \"$selectedFolderName\"."
-                    } else {
-                        "Nessun brano caricato.\nSeleziona una cartella per scansionare e riprodurre i tuoi file MP3."
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(onClick = onPickFolderClick) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (selectedFolderName != null) "Cambia cartella" else "Scegli cartella MP3")
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (selectedFolderName != null) {
+                            "Nessun file MP3 trovato nella cartella \"$selectedFolderName\"."
+                        } else {
+                            "Nessun brano caricato.\nSeleziona una cartella per scansionare e riprodurre i tuoi file MP3."
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(onClick = onPickFolderClick) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (selectedFolderName != null) "Cambia cartella" else "Scegli cartella MP3")
+                    }
                 }
             }
         }

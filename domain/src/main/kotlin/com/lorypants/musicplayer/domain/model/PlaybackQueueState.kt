@@ -199,4 +199,63 @@ data class PlaybackQueueState(
     }
 
     fun clear(): PlaybackQueueState = PlaybackQueueState()
+
+    fun toSnapshot(
+        positionMs: Long,
+        repeatMode: RepeatMode,
+        shuffleEnabled: Boolean
+    ): PersistedQueueSnapshot {
+        return PersistedQueueSnapshot(
+            items = items.map { item ->
+                PersistedQueueItem(
+                    queueItemId = item.id,
+                    trackId = item.track.id.value
+                )
+            },
+            currentIndex = currentIndex,
+            positionMs = positionMs.coerceAtLeast(0L),
+            repeatMode = repeatMode,
+            shuffleEnabled = shuffleEnabled,
+            originalOrderIds = originalOrderIds
+        )
+    }
+
+    companion object {
+        fun restoreFromSnapshot(
+            snapshot: PersistedQueueSnapshot,
+            availableTracks: List<Track>
+        ): PlaybackQueueState {
+            if (snapshot.items.isEmpty() || availableTracks.isEmpty()) {
+                return PlaybackQueueState()
+            }
+            val tracksById = availableTracks.associateBy { it.id.value }
+            val restoredItems = mutableListOf<QueueItem>()
+            var adjustedCurrentIndex = snapshot.currentIndex
+
+            snapshot.items.forEachIndexed { index, persistedItem ->
+                val track = tracksById[persistedItem.trackId]
+                if (track != null) {
+                    restoredItems.add(QueueItem(id = persistedItem.queueItemId, track = track))
+                } else if (index < snapshot.currentIndex) {
+                    adjustedCurrentIndex -= 1
+                }
+            }
+
+            if (restoredItems.isEmpty()) {
+                return PlaybackQueueState()
+            }
+
+            val resolvedIndex = adjustedCurrentIndex.coerceIn(0, restoredItems.lastIndex)
+            val survivingIds = restoredItems.map { it.id }.toSet()
+            val restoredOriginalIds = snapshot.originalOrderIds
+                ?.filter { survivingIds.contains(it) }
+                ?.takeIf { it.isNotEmpty() }
+
+            return PlaybackQueueState(
+                items = restoredItems,
+                currentIndex = resolvedIndex,
+                originalOrderIds = restoredOriginalIds
+            )
+        }
+    }
 }

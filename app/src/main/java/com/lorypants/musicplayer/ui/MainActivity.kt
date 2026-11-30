@@ -60,6 +60,7 @@ fun MusicPlayerApp() {
                 musicCatalogPort = container.musicCatalogPort,
                 libraryPreferencesPort = container.libraryPreferencesPort,
                 audioPlaybackPort = container.audioPlaybackPort,
+                sortPreferencesPort = container.sortPreferencesPort,
                 playTrackFromListUseCase = container.playTrackFromListUseCase,
                 manageQueueUseCase = container.manageQueueUseCase,
                 toggleFavoriteUseCase = container.toggleFavoriteUseCase,
@@ -95,7 +96,7 @@ fun MusicPlayerApp() {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
-        viewModel.refreshLibrary()
+        viewModel.ensureLibraryLoaded()
     }
 
     LaunchedEffect(Unit) {
@@ -103,7 +104,7 @@ fun MusicPlayerApp() {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
         if (hasPermissions) {
-            viewModel.refreshLibrary()
+            viewModel.ensureLibraryLoaded()
         } else {
             permissionLauncher.launch(permissionsToRequest)
         }

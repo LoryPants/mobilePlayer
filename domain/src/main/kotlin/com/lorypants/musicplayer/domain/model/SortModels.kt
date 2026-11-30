@@ -36,3 +36,11 @@ data class SortConfig<T : Enum<T>>(
     val field: T,
     val direction: SortDirection = SortDirection.ASCENDING
 )
+
+data class LibrarySortPreferences(
+    val tracks: SortConfig<TrackSortField> = SortConfig(TrackSortField.ALPHABETICAL),
+    val albums: SortConfig<AlbumSortField> = SortConfig(AlbumSortField.ALPHABETICAL),
+    val artists: SortConfig<ArtistSortField> = SortConfig(ArtistSortField.ALPHABETICAL),
+    val favorites: SortConfig<TrackSortField> = SortConfig(TrackSortField.ALPHABETICAL),
+    val playlists: SortConfig<PlaylistSortField> = SortConfig(PlaylistSortField.ALPHABETICAL)
+)

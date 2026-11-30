@@ -40,6 +40,7 @@ class PlayTrackFromListUseCaseImplTest {
         override fun removeFromQueue(index: Int): Result<Unit> = Result.success(Unit)
         override fun moveQueueItem(fromIndex: Int, toIndex: Int): Result<Unit> = Result.success(Unit)
         override fun clearQueue(): Result<Unit> = Result.success(Unit)
+        override fun restoreQueue(availableTracks: List<Track>): Result<Unit> = Result.success(Unit)
         override fun playOrTogglePause(): Result<Unit> = Result.success(Unit)
         override fun pause(): Result<Unit> = Result.success(Unit)
         override fun seekTo(positionMs: Long): Result<Unit> = Result.success(Unit)

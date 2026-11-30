@@ -41,6 +41,7 @@ data class LibraryUiState(
     val selectedPlaylist: Playlist? = null,
     val playlistTracks: List<Track> = emptyList(),
     val playbackState: PlaybackState = PlaybackState(),
+    val hasLoadedCatalog: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )

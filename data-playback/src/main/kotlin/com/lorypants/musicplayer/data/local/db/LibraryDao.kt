@@ -19,6 +19,9 @@ interface LibraryDao {
     @Query("SELECT * FROM cached_tracks")
     suspend fun getAllCachedTracks(): List<CachedTrackEntity>
 
+    @Query("SELECT COUNT(*) FROM cached_tracks")
+    suspend fun getCachedTrackCount(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCachedTracks(tracks: List<CachedTrackEntity>)
 

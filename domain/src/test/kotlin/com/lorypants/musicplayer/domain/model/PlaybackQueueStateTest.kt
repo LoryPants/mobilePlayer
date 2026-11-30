@@ -294,4 +294,69 @@ class PlaybackQueueStateTest {
         // Tail restored in original order 3..6 + newly appended 7 at the end
         assertEquals(listOf("3", "4", "5", "6", "7"), restored.items.drop(2).map { it.track.id.value })
     }
+
+    @Test
+    fun `toSnapshot and restoreFromSnapshot preserve duplicates, order, and originalOrderIds`() {
+        val gen = sequentialIds()
+        val t1 = track("1")
+        val t2 = track("2")
+        val t3 = track("3")
+        val state = PlaybackQueueState()
+            .replaceWithShuffled(listOf(t1, t2, t3, t1), startIndex = 1, random = Random(11), idGenerator = gen)
+            .selectIndex(2)
+
+        val snapshot = state.toSnapshot(
+            positionMs = 42_500L,
+            repeatMode = RepeatMode.ALL,
+            shuffleEnabled = true
+        )
+        assertEquals(2, snapshot.currentIndex)
+        assertEquals(42_500L, snapshot.positionMs)
+        assertEquals(RepeatMode.ALL, snapshot.repeatMode)
+        assertEquals(true, snapshot.shuffleEnabled)
+        assertEquals(4, snapshot.items.size)
+
+        val restored = PlaybackQueueState.restoreFromSnapshot(snapshot, listOf(t1, t2, t3))
+        assertEquals(state.items.map { it.id }, restored.items.map { it.id })
+        assertEquals(state.items.map { it.track.id }, restored.items.map { it.track.id })
+        assertEquals(2, restored.currentIndex)
+        assertEquals(state.originalOrderIds, restored.originalOrderIds)
+    }
+
+    @Test
+    fun `restoreFromSnapshot adjusts index when tracks are missing and returns empty when none exist`() {
+        val t1 = track("1")
+        val t2 = track("2")
+        val t3 = track("3")
+        val snapshot = PersistedQueueSnapshot(
+            items = listOf(
+                PersistedQueueItem("q-1", "missing-before"),
+                PersistedQueueItem("q-2", "1"),
+                PersistedQueueItem("q-3", "2"), // was currentIndex = 2
+                PersistedQueueItem("q-4", "missing-after"),
+                PersistedQueueItem("q-5", "3")
+            ),
+            currentIndex = 2,
+            positionMs = 15_000L,
+            originalOrderIds = listOf("q-1", "q-2", "q-3", "q-4", "q-5")
+        )
+
+        val restored = PlaybackQueueState.restoreFromSnapshot(snapshot, listOf(t1, t2, t3))
+        assertEquals(listOf("q-2", "q-3", "q-5"), restored.items.map { it.id })
+        assertEquals(1, restored.currentIndex)
+        assertEquals(TrackId("2"), restored.currentItem?.track?.id)
+        assertEquals(listOf("q-2", "q-3", "q-5"), restored.originalOrderIds)
+
+        // When the current track itself is missing at index 2, index shifts to surviving item at same slot
+        val restoredCurrentMissing = PlaybackQueueState.restoreFromSnapshot(snapshot, listOf(t1, t3))
+        assertEquals(listOf("q-2", "q-5"), restoredCurrentMissing.items.map { it.id })
+        assertEquals(1, restoredCurrentMissing.currentIndex)
+        assertEquals(TrackId("3"), restoredCurrentMissing.currentItem?.track?.id)
+
+        // When no tracks exist anymore, return empty queue
+        val restoredEmpty = PlaybackQueueState.restoreFromSnapshot(snapshot, emptyList())
+        assertEquals(emptyList<QueueItem>(), restoredEmpty.items)
+        assertEquals(-1, restoredEmpty.currentIndex)
+        assertNull(restoredEmpty.originalOrderIds)
+    }
 }

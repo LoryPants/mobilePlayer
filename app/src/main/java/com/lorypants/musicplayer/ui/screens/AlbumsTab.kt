@@ -43,6 +43,7 @@ fun AlbumsTab(
     albumTracks: List<Track>,
     playlists: List<Playlist>,
     currentPlayingTrackId: TrackId?,
+    hasLoadedCatalog: Boolean = true,
     onAlbumClick: (Album) -> Unit,
     onBackClick: () -> Unit,
     onTrackClick: (Track) -> Unit,
@@ -74,15 +75,19 @@ fun AlbumsTab(
         )
     } else {
         if (albums.isEmpty()) {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Nessun album trovato.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (!hasLoadedCatalog) {
+                Box(modifier = modifier.fillMaxSize())
+            } else {
+                Box(
+                    modifier = modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Nessun album trovato.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
             LazyColumn(modifier = modifier.fillMaxSize()) {

@@ -45,6 +45,7 @@ fun ArtistsTab(
     playlists: List<Playlist>,
     currentPlayingTrackId: TrackId?,
     showArtistFavoriteCount: Boolean = false,
+    hasLoadedCatalog: Boolean = true,
     onArtistClick: (Artist) -> Unit,
     onBackClick: () -> Unit,
     onTrackClick: (Track) -> Unit,
@@ -76,15 +77,19 @@ fun ArtistsTab(
         )
     } else {
         if (artists.isEmpty()) {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Nessun artista trovato.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (!hasLoadedCatalog) {
+                Box(modifier = modifier.fillMaxSize())
+            } else {
+                Box(
+                    modifier = modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Nessun artista trovato.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
             LazyColumn(modifier = modifier.fillMaxSize()) {

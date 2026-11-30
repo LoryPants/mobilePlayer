@@ -140,6 +140,8 @@ class MusicCatalogRepositoryImpl(
 
     override fun observeSelectedFolder(): Flow<String?> = selectedFolderFlow
 
+    override suspend fun hasCachedTracks(): Boolean = libraryDao.getCachedTrackCount() > 0
+
     override suspend fun setSelectedFolder(folderUri: String?): Result<Unit> = runCatching {
         folderPreferences.setSelectedFolderUri(folderUri)
         selectedFolderFlow.value = folderUri

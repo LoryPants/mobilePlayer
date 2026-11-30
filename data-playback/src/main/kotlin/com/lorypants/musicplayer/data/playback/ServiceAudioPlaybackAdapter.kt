@@ -10,12 +10,14 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.lorypants.musicplayer.domain.model.PlaybackModePreferences
 import com.lorypants.musicplayer.domain.model.PlaybackQueueState
 import com.lorypants.musicplayer.domain.model.PlaybackState
 import com.lorypants.musicplayer.domain.model.QueueItem
 import com.lorypants.musicplayer.domain.model.RepeatMode
 import com.lorypants.musicplayer.domain.model.Track
 import com.lorypants.musicplayer.domain.port.out.AudioPlaybackPort
+import com.lorypants.musicplayer.domain.port.out.PlaybackQueueStoragePort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,16 +30,26 @@ import kotlinx.coroutines.launch
 
 class ServiceAudioPlaybackAdapter(
     private val context: Context,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
+    private val queueStorage: PlaybackQueueStoragePort? = null
 ) : AudioPlaybackPort {
 
-    private val _playbackState = MutableStateFlow(PlaybackState())
+    private val initialModes = queueStorage?.loadPlaybackModes() ?: PlaybackModePreferences()
+
+    private val _playbackState = MutableStateFlow(
+        PlaybackState(
+            repeatMode = initialModes.repeatMode,
+            shuffleEnabled = initialModes.shuffleEnabled
+        )
+    )
     override val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
     private var controller: MediaController? = null
     private var queueState = PlaybackQueueState()
     private var pendingPlayWhenReady = false
-    private var isShuffleEnabled = false
+    private var pendingPositionMs = 0L
+    private var desiredRepeatMode = initialModes.repeatMode
+    private var isShuffleEnabled = initialModes.shuffleEnabled
     private var lastKnownIndex = -1
 
     private val playerListener = object : Player.Listener {
@@ -66,6 +78,9 @@ class ServiceAudioPlaybackAdapter(
                 }
             }
             updatePlaybackState()
+            if (queueState.items.isNotEmpty()) {
+                persistQueueState()
+            }
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -73,6 +88,7 @@ class ServiceAudioPlaybackAdapter(
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
+            desiredRepeatMode = repeatMode.toDomainRepeatMode()
             updatePlaybackState()
         }
 
@@ -96,11 +112,12 @@ class ServiceAudioPlaybackAdapter(
                     val ctrl = controllerFuture.get()
                     controller = ctrl
                     ctrl.shuffleModeEnabled = false
+                    ctrl.repeatMode = desiredRepeatMode.toPlayerRepeatMode()
                     ctrl.addListener(playerListener)
                     if (queueState.items.isNotEmpty() && ctrl.mediaItemCount == 0) {
                         val mediaItems = queueState.items.map { it.toMediaItem() }
                         val startIndex = queueState.currentIndex.coerceIn(0, mediaItems.lastIndex)
-                        ctrl.setMediaItems(mediaItems, startIndex, 0L)
+                        ctrl.setMediaItems(mediaItems, startIndex, pendingPositionMs)
                         ctrl.prepare()
                         if (pendingPlayWhenReady) {
                             ctrl.play()
@@ -122,6 +139,18 @@ class ServiceAudioPlaybackAdapter(
                 delay(500)
             }
         }
+    }
+
+    private fun RepeatMode.toPlayerRepeatMode(): Int = when (this) {
+        RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+        RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+    }
+
+    private fun Int.toDomainRepeatMode(): RepeatMode = when (this) {
+        Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+        Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+        else -> RepeatMode.OFF
     }
 
     private fun QueueItem.toMediaItem(): MediaItem {
@@ -147,6 +176,32 @@ class ServiceAudioPlaybackAdapter(
         }
     }
 
+    private fun persistPlaybackModes() {
+        queueStorage?.savePlaybackModes(
+            PlaybackModePreferences(
+                repeatMode = desiredRepeatMode,
+                shuffleEnabled = isShuffleEnabled
+            )
+        )
+    }
+
+    private fun persistQueueState(positionOverrideMs: Long? = null) {
+        val storage = queueStorage ?: return
+        if (queueState.items.isEmpty()) {
+            storage.clearSnapshot()
+            return
+        }
+        val position = (positionOverrideMs ?: controller?.currentPosition ?: pendingPositionMs)
+            .coerceAtLeast(0L)
+        storage.saveSnapshot(
+            queueState.toSnapshot(
+                positionMs = position,
+                repeatMode = desiredRepeatMode,
+                shuffleEnabled = isShuffleEnabled
+            )
+        )
+    }
+
     private fun updatePlaybackState() {
         val ctrl = controller
         if (ctrl == null) {
@@ -155,7 +210,9 @@ class ServiceAudioPlaybackAdapter(
                 currentTrack = currentItem?.track,
                 queue = queueState.items,
                 currentIndex = queueState.currentIndex,
+                positionMs = pendingPositionMs,
                 durationMs = currentItem?.track?.durationMs ?: 0L,
+                repeatMode = desiredRepeatMode,
                 shuffleEnabled = isShuffleEnabled
             )
             return
@@ -170,11 +227,9 @@ class ServiceAudioPlaybackAdapter(
         }
         lastKnownIndex = resolvedIndex
         val currentTrack = queueState.items.getOrNull(resolvedIndex)?.track
-
-        val repeatMode = when (ctrl.repeatMode) {
-            Player.REPEAT_MODE_ONE -> RepeatMode.ONE
-            Player.REPEAT_MODE_ALL -> RepeatMode.ALL
-            else -> RepeatMode.OFF
+        val currentPos = ctrl.currentPosition.coerceAtLeast(0L)
+        if (queueState.items.isNotEmpty() && ctrl.mediaItemCount > 0) {
+            pendingPositionMs = currentPos
         }
 
         _playbackState.value = PlaybackState(
@@ -182,9 +237,9 @@ class ServiceAudioPlaybackAdapter(
             queue = queueState.items,
             currentIndex = resolvedIndex,
             isPlaying = ctrl.isPlaying,
-            positionMs = ctrl.currentPosition.coerceAtLeast(0L),
+            positionMs = if (ctrl.mediaItemCount > 0) currentPos else pendingPositionMs,
             durationMs = ctrl.duration.takeIf { it > 0 } ?: (currentTrack?.durationMs ?: 0L),
-            repeatMode = repeatMode,
+            repeatMode = desiredRepeatMode,
             shuffleEnabled = isShuffleEnabled
         )
     }
@@ -198,10 +253,12 @@ class ServiceAudioPlaybackAdapter(
             queueState = queueState.clear()
             lastKnownIndex = -1
             pendingPlayWhenReady = false
+            pendingPositionMs = 0L
             controller?.let { ctrl ->
                 ctrl.stop()
                 ctrl.clearMediaItems()
             }
+            persistQueueState(0L)
             updatePlaybackState()
             return@runCatching
         }
@@ -216,6 +273,7 @@ class ServiceAudioPlaybackAdapter(
         }
         lastKnownIndex = queueState.currentIndex
         pendingPlayWhenReady = true
+        pendingPositionMs = 0L
 
         val ctrl = controller
         val mediaItems = queueState.items.map { it.toMediaItem() }
@@ -225,12 +283,14 @@ class ServiceAudioPlaybackAdapter(
             ctrl.prepare()
             ctrl.play()
         }
+        persistQueueState(0L)
         updatePlaybackState()
     }
 
     override fun shufflePlayQueue(tracks: List<Track>): Result<Unit> = runCatching {
         if (tracks.isEmpty()) return@runCatching
         isShuffleEnabled = true
+        persistPlaybackModes()
         playQueue(
             tracks = tracks,
             startIndex = 0,
@@ -249,12 +309,14 @@ class ServiceAudioPlaybackAdapter(
         val ctrl = controller
         if (ctrl != null) {
             if (wasEmpty) {
+                pendingPositionMs = 0L
                 ctrl.setMediaItems(addedMediaItems, 0, 0L)
                 ctrl.prepare()
             } else {
                 ctrl.addMediaItems(addedMediaItems)
             }
         }
+        persistQueueState(if (wasEmpty) 0L else null)
         updatePlaybackState()
     }
 
@@ -271,12 +333,14 @@ class ServiceAudioPlaybackAdapter(
         val ctrl = controller
         if (ctrl != null) {
             if (wasEmpty) {
+                pendingPositionMs = 0L
                 ctrl.setMediaItems(addedMediaItems, 0, 0L)
                 ctrl.prepare()
             } else {
                 ctrl.addMediaItems(insertIndex, addedMediaItems)
             }
         }
+        persistQueueState(if (wasEmpty) 0L else null)
         updatePlaybackState()
     }
 
@@ -285,6 +349,7 @@ class ServiceAudioPlaybackAdapter(
         queueState = queueState.selectIndex(index)
         lastKnownIndex = index
         pendingPlayWhenReady = true
+        pendingPositionMs = 0L
         controller?.let { ctrl ->
             ctrl.seekTo(index, 0L)
             if (ctrl.playbackState == Player.STATE_IDLE || ctrl.playbackState == Player.STATE_ENDED) {
@@ -292,22 +357,27 @@ class ServiceAudioPlaybackAdapter(
             }
             ctrl.play()
         }
+        persistQueueState(0L)
         updatePlaybackState()
     }
 
     override fun removeFromQueue(index: Int): Result<Unit> = runCatching {
         if (index !in queueState.items.indices) return@runCatching
         syncCurrentIndexFromController()
+        val removedCurrent = index == queueState.currentIndex
         queueState = queueState.removeAt(index)
         lastKnownIndex = queueState.currentIndex
         val ctrl = controller
         if (queueState.items.isEmpty()) {
             pendingPlayWhenReady = false
+            pendingPositionMs = 0L
             ctrl?.stop()
             ctrl?.clearMediaItems()
         } else {
+            if (removedCurrent) pendingPositionMs = 0L
             ctrl?.removeMediaItem(index)
         }
+        persistQueueState(if (removedCurrent || queueState.items.isEmpty()) 0L else null)
         updatePlaybackState()
     }
 
@@ -322,6 +392,7 @@ class ServiceAudioPlaybackAdapter(
         queueState = queueState.move(fromIndex, toIndex)
         lastKnownIndex = queueState.currentIndex
         controller?.moveMediaItem(fromIndex, toIndex)
+        persistQueueState()
         updatePlaybackState()
     }
 
@@ -329,9 +400,40 @@ class ServiceAudioPlaybackAdapter(
         queueState = queueState.clear()
         lastKnownIndex = -1
         pendingPlayWhenReady = false
+        pendingPositionMs = 0L
         controller?.let { ctrl ->
             ctrl.stop()
             ctrl.clearMediaItems()
+        }
+        persistQueueState(0L)
+        updatePlaybackState()
+    }
+
+    override fun restoreQueue(availableTracks: List<Track>): Result<Unit> = runCatching {
+        if (queueState.items.isNotEmpty()) return@runCatching
+        val snapshot = queueStorage?.loadSnapshot() ?: return@runCatching
+        val restored = PlaybackQueueState.restoreFromSnapshot(snapshot, availableTracks)
+        if (restored.items.isEmpty()) {
+            queueStorage.clearSnapshot()
+            return@runCatching
+        }
+
+        queueState = restored
+        lastKnownIndex = restored.currentIndex
+        pendingPlayWhenReady = false
+        val maxDuration = (restored.currentItem?.track?.durationMs ?: 0L).coerceAtLeast(0L)
+        pendingPositionMs = snapshot.positionMs.coerceIn(0L, maxDuration)
+
+        val ctrl = controller
+        if (ctrl != null) {
+            ctrl.shuffleModeEnabled = false
+            ctrl.repeatMode = desiredRepeatMode.toPlayerRepeatMode()
+            ctrl.setMediaItems(
+                restored.items.map { it.toMediaItem() },
+                restored.currentIndex,
+                pendingPositionMs
+            )
+            ctrl.prepare()
         }
         updatePlaybackState()
     }
@@ -348,16 +450,21 @@ class ServiceAudioPlaybackAdapter(
             }
             ctrl.play()
         }
+        persistQueueState()
         updatePlaybackState()
     }
 
     override fun pause(): Result<Unit> = runCatching {
         controller?.pause()
+        persistQueueState()
         updatePlaybackState()
     }
 
     override fun seekTo(positionMs: Long): Result<Unit> = runCatching {
-        controller?.seekTo(positionMs)
+        val clampedPos = positionMs.coerceAtLeast(0L)
+        pendingPositionMs = clampedPos
+        controller?.seekTo(clampedPos)
+        persistQueueState(clampedPos)
         updatePlaybackState()
     }
 
@@ -380,12 +487,10 @@ class ServiceAudioPlaybackAdapter(
     }
 
     override fun setRepeatMode(mode: RepeatMode): Result<Unit> = runCatching {
-        val ctrl = controller ?: return@runCatching
-        ctrl.repeatMode = when (mode) {
-            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
-            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
-            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
-        }
+        desiredRepeatMode = mode
+        controller?.repeatMode = mode.toPlayerRepeatMode()
+        persistPlaybackModes()
+        persistQueueState()
         updatePlaybackState()
     }
 
@@ -409,13 +514,19 @@ class ServiceAudioPlaybackAdapter(
             }
             ctrl.replaceMediaItems(tailStart, ctrl.mediaItemCount, updatedTail)
         }
+        persistPlaybackModes()
+        persistQueueState()
         updatePlaybackState()
     }
 
     override fun release(): Result<Unit> = runCatching {
+        if (queueState.items.isNotEmpty()) {
+            persistQueueState()
+        }
         queueState = queueState.clear()
         lastKnownIndex = -1
         pendingPlayWhenReady = false
+        pendingPositionMs = 0L
         controller?.run {
             pause()
             stop()

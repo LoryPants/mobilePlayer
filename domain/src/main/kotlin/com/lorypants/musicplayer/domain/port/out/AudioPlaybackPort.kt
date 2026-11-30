@@ -19,6 +19,7 @@ interface AudioPlaybackPort {
     fun removeFromQueue(index: Int): Result<Unit>
     fun moveQueueItem(fromIndex: Int, toIndex: Int): Result<Unit>
     fun clearQueue(): Result<Unit>
+    fun restoreQueue(availableTracks: List<Track>): Result<Unit>
     fun playOrTogglePause(): Result<Unit>
     fun pause(): Result<Unit>
     fun seekTo(positionMs: Long): Result<Unit>

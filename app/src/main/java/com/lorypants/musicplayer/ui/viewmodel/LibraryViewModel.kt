@@ -7,6 +7,7 @@ import com.lorypants.musicplayer.domain.model.Album
 import com.lorypants.musicplayer.domain.model.AlbumSortField
 import com.lorypants.musicplayer.domain.model.Artist
 import com.lorypants.musicplayer.domain.model.ArtistSortField
+import com.lorypants.musicplayer.domain.model.LibrarySortPreferences
 import com.lorypants.musicplayer.domain.model.PlaybackState
 import com.lorypants.musicplayer.domain.model.Playlist
 import com.lorypants.musicplayer.domain.model.PlaylistId
@@ -23,6 +24,7 @@ import com.lorypants.musicplayer.domain.port.`in`.ToggleFavoriteUseCase
 import com.lorypants.musicplayer.domain.port.out.AudioPlaybackPort
 import com.lorypants.musicplayer.domain.port.out.LibraryPreferencesPort
 import com.lorypants.musicplayer.domain.port.out.MusicCatalogPort
+import com.lorypants.musicplayer.domain.port.out.SortPreferencesPort
 import com.lorypants.musicplayer.ui.state.LibraryTab
 import com.lorypants.musicplayer.ui.state.LibraryUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,14 +37,27 @@ class LibraryViewModel(
     private val musicCatalogPort: MusicCatalogPort,
     private val libraryPreferencesPort: LibraryPreferencesPort,
     private val audioPlaybackPort: AudioPlaybackPort,
+    private val sortPreferencesPort: SortPreferencesPort,
     private val playTrackFromListUseCase: PlayTrackFromListUseCase,
     private val manageQueueUseCase: ManageQueueUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
     private val managePlaylistUseCase: ManagePlaylistUseCase
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LibraryUiState())
+    private val _uiState = MutableStateFlow(
+        sortPreferencesPort.getSortPreferences().let { prefs ->
+            LibraryUiState(
+                tracksSort = prefs.tracks,
+                albumsSort = prefs.albums,
+                artistsSort = prefs.artists,
+                favoritesSort = prefs.favorites,
+                playlistsSort = prefs.playlists
+            )
+        }
+    )
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+
+    private var hasAttemptedQueueRestore = false
 
     init {
         observeCatalog()
@@ -56,6 +71,7 @@ class LibraryViewModel(
                 _uiState.update { current ->
                     current.copy(
                         tracks = tracks,
+                        hasLoadedCatalog = true,
                         albumTracks = current.selectedAlbum?.let { album ->
                             tracks.filter { it.albumId == album.id }
                         } ?: current.albumTracks,
@@ -69,6 +85,10 @@ class LibraryViewModel(
                             resolvePlaylistTracks(pl, tracks)
                         } ?: current.playlistTracks
                     )
+                }
+                if (!hasAttemptedQueueRestore && tracks.isNotEmpty()) {
+                    hasAttemptedQueueRestore = true
+                    audioPlaybackPort.restoreQueue(tracks)
                 }
             }
         }
@@ -166,6 +186,14 @@ class LibraryViewModel(
         )
     }
 
+    fun ensureLibraryLoaded() {
+        viewModelScope.launch {
+            if (!musicCatalogPort.hasCachedTracks()) {
+                refreshLibrary()
+            }
+        }
+    }
+
     fun refreshLibrary() {
         viewModelScope.launch {
             if (_uiState.value.tracks.isEmpty()) {
@@ -218,72 +246,88 @@ class LibraryViewModel(
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    private fun updateSortPreferences(transform: (LibraryUiState) -> LibraryUiState) {
+        _uiState.update { current ->
+            val updated = transform(current)
+            sortPreferencesPort.saveSortPreferences(
+                LibrarySortPreferences(
+                    tracks = updated.tracksSort,
+                    albums = updated.albumsSort,
+                    artists = updated.artistsSort,
+                    favorites = updated.favoritesSort,
+                    playlists = updated.playlistsSort
+                )
+            )
+            updated
+        }
+    }
+
     fun setTracksSortField(field: TrackSortField) {
-        _uiState.update { it.copy(tracksSort = it.tracksSort.copy(field = field)) }
+        updateSortPreferences { it.copy(tracksSort = it.tracksSort.copy(field = field)) }
     }
 
     fun setTracksSortDirection(direction: SortDirection) {
-        _uiState.update { it.copy(tracksSort = it.tracksSort.copy(direction = direction)) }
+        updateSortPreferences { it.copy(tracksSort = it.tracksSort.copy(direction = direction)) }
     }
 
     fun toggleTracksSortDirection() {
-        _uiState.update {
+        updateSortPreferences {
             it.copy(tracksSort = it.tracksSort.copy(direction = it.tracksSort.direction.toggled()))
         }
     }
 
     fun setAlbumsSortField(field: AlbumSortField) {
-        _uiState.update { it.copy(albumsSort = it.albumsSort.copy(field = field)) }
+        updateSortPreferences { it.copy(albumsSort = it.albumsSort.copy(field = field)) }
     }
 
     fun setAlbumsSortDirection(direction: SortDirection) {
-        _uiState.update { it.copy(albumsSort = it.albumsSort.copy(direction = direction)) }
+        updateSortPreferences { it.copy(albumsSort = it.albumsSort.copy(direction = direction)) }
     }
 
     fun toggleAlbumsSortDirection() {
-        _uiState.update {
+        updateSortPreferences {
             it.copy(albumsSort = it.albumsSort.copy(direction = it.albumsSort.direction.toggled()))
         }
     }
 
     fun setArtistsSortField(field: ArtistSortField) {
-        _uiState.update { it.copy(artistsSort = it.artistsSort.copy(field = field)) }
+        updateSortPreferences { it.copy(artistsSort = it.artistsSort.copy(field = field)) }
     }
 
     fun setArtistsSortDirection(direction: SortDirection) {
-        _uiState.update { it.copy(artistsSort = it.artistsSort.copy(direction = direction)) }
+        updateSortPreferences { it.copy(artistsSort = it.artistsSort.copy(direction = direction)) }
     }
 
     fun toggleArtistsSortDirection() {
-        _uiState.update {
+        updateSortPreferences {
             it.copy(artistsSort = it.artistsSort.copy(direction = it.artistsSort.direction.toggled()))
         }
     }
 
     fun setFavoritesSortField(field: TrackSortField) {
-        _uiState.update { it.copy(favoritesSort = it.favoritesSort.copy(field = field)) }
+        updateSortPreferences { it.copy(favoritesSort = it.favoritesSort.copy(field = field)) }
     }
 
     fun setFavoritesSortDirection(direction: SortDirection) {
-        _uiState.update { it.copy(favoritesSort = it.favoritesSort.copy(direction = direction)) }
+        updateSortPreferences { it.copy(favoritesSort = it.favoritesSort.copy(direction = direction)) }
     }
 
     fun toggleFavoritesSortDirection() {
-        _uiState.update {
+        updateSortPreferences {
             it.copy(favoritesSort = it.favoritesSort.copy(direction = it.favoritesSort.direction.toggled()))
         }
     }
 
     fun setPlaylistsSortField(field: PlaylistSortField) {
-        _uiState.update { it.copy(playlistsSort = it.playlistsSort.copy(field = field)) }
+        updateSortPreferences { it.copy(playlistsSort = it.playlistsSort.copy(field = field)) }
     }
 
     fun setPlaylistsSortDirection(direction: SortDirection) {
-        _uiState.update { it.copy(playlistsSort = it.playlistsSort.copy(direction = direction)) }
+        updateSortPreferences { it.copy(playlistsSort = it.playlistsSort.copy(direction = direction)) }
     }
 
     fun togglePlaylistsSortDirection() {
-        _uiState.update {
+        updateSortPreferences {
             it.copy(playlistsSort = it.playlistsSort.copy(direction = it.playlistsSort.direction.toggled()))
         }
     }
@@ -465,6 +509,7 @@ class LibraryViewModel(
         private val musicCatalogPort: MusicCatalogPort,
         private val libraryPreferencesPort: LibraryPreferencesPort,
         private val audioPlaybackPort: AudioPlaybackPort,
+        private val sortPreferencesPort: SortPreferencesPort,
         private val playTrackFromListUseCase: PlayTrackFromListUseCase,
         private val manageQueueUseCase: ManageQueueUseCase,
         private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
@@ -476,6 +521,7 @@ class LibraryViewModel(
                 musicCatalogPort,
                 libraryPreferencesPort,
                 audioPlaybackPort,
+                sortPreferencesPort,
                 playTrackFromListUseCase,
                 manageQueueUseCase,
                 toggleFavoriteUseCase,
