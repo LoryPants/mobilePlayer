@@ -17,14 +17,18 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,10 +55,42 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.lorypants.musicplayer.R
+import com.lorypants.musicplayer.domain.model.AlbumSortField
+import com.lorypants.musicplayer.domain.model.ArtistSortField
+import com.lorypants.musicplayer.domain.model.LibrarySorter
+import com.lorypants.musicplayer.domain.model.PlaylistSortField
+import com.lorypants.musicplayer.domain.model.SortDirection
+import com.lorypants.musicplayer.domain.model.TrackSortField
 import com.lorypants.musicplayer.ui.components.MiniPlayerBar
 import com.lorypants.musicplayer.ui.components.PlayerBottomSheet
+import com.lorypants.musicplayer.ui.components.QueueBottomSheet
+import com.lorypants.musicplayer.ui.components.SortMenuButton
+import com.lorypants.musicplayer.ui.components.SortOption
 import com.lorypants.musicplayer.ui.state.LibraryTab
 import com.lorypants.musicplayer.ui.viewmodel.LibraryViewModel
+import kotlinx.coroutines.launch
+
+private val TrackSortOptions = listOf(
+    SortOption(TrackSortField.ALPHABETICAL, "Alfabetico"),
+    SortOption(TrackSortField.DURATION, "Durata")
+)
+
+private val AlbumSortOptions = listOf(
+    SortOption(AlbumSortField.ALPHABETICAL, "Alfabetico"),
+    SortOption(AlbumSortField.TRACK_COUNT, "Numero di brani"),
+    SortOption(AlbumSortField.YEAR, "Anno")
+)
+
+private val ArtistSortOptions = listOf(
+    SortOption(ArtistSortField.ALPHABETICAL, "Alfabetico"),
+    SortOption(ArtistSortField.TRACK_COUNT, "Numero di brani"),
+    SortOption(ArtistSortField.FAVORITE_COUNT, "Numero di preferiti")
+)
+
+private val PlaylistSortOptions = listOf(
+    SortOption(PlaylistSortField.ALPHABETICAL, "Alfabetico"),
+    SortOption(PlaylistSortField.TRACK_COUNT, "Numero di brani")
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,8 +101,22 @@ fun LibraryRootScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     var isSearchActive by remember { mutableStateOf(false) }
     var showFullPlayer by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+
+    val isInDetailView = (uiState.currentTab == LibraryTab.ALBUMS && uiState.selectedAlbum != null) ||
+        (uiState.currentTab == LibraryTab.ARTISTS && uiState.selectedArtist != null) ||
+        (uiState.currentTab == LibraryTab.PLAYLISTS && uiState.selectedPlaylist != null)
+
+    fun showQueueMessage(message: String) {
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     androidx.activity.compose.BackHandler(enabled = isSearchActive) {
         isSearchActive = false
@@ -110,6 +161,26 @@ fun LibraryRootScreen(
                 it.name.contains(uiState.searchQuery, ignoreCase = true)
             }
         }
+    }
+
+    val sortedTracks = remember(filteredTracks, uiState.tracksSort) {
+        LibrarySorter.sortTracks(filteredTracks, uiState.tracksSort)
+    }
+
+    val sortedAlbums = remember(filteredAlbums, uiState.albumsSort) {
+        LibrarySorter.sortAlbums(filteredAlbums, uiState.albumsSort)
+    }
+
+    val sortedArtists = remember(filteredArtists, uiState.artistsSort) {
+        LibrarySorter.sortArtists(filteredArtists, uiState.artistsSort)
+    }
+
+    val sortedFavoriteTracks = remember(uiState.favoriteTracks, uiState.favoritesSort) {
+        LibrarySorter.sortTracks(uiState.favoriteTracks, uiState.favoritesSort)
+    }
+
+    val sortedPlaylists = remember(uiState.playlists, uiState.playlistsSort) {
+        LibrarySorter.sortPlaylists(uiState.playlists, uiState.playlistsSort)
     }
 
     Scaffold(
@@ -162,7 +233,9 @@ fun LibraryRootScreen(
                             ) {
                                 Text(
                                     text = "Music Player",
-                                    style = MaterialTheme.typography.titleLarge
+                                    style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 val folderSubtitle = uiState.selectedFolderName?.let { "Cartella: $it" }
                                     ?: "Tutti i brani del dispositivo"
@@ -177,14 +250,105 @@ fun LibraryRootScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = onPickFolderClick) {
-                            Icon(imageVector = Icons.Default.FolderOpen, contentDescription = "Scegli cartella")
-                        }
                         IconButton(onClick = { isSearchActive = true }) {
                             Icon(imageVector = Icons.Default.Search, contentDescription = "Cerca")
                         }
-                        IconButton(onClick = { viewModel.refreshLibrary() }) {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Aggiorna libreria")
+                        if (!isInDetailView) {
+                            when (uiState.currentTab) {
+                                LibraryTab.TRACKS -> SortMenuButton(
+                                    options = TrackSortOptions,
+                                    selectedField = uiState.tracksSort.field,
+                                    direction = uiState.tracksSort.direction,
+                                    isDefaultSort = uiState.tracksSort.field == TrackSortField.ALPHABETICAL &&
+                                        uiState.tracksSort.direction == SortDirection.ASCENDING,
+                                    onSelectField = { viewModel.setTracksSortField(it) },
+                                    onSetDirection = { viewModel.setTracksSortDirection(it) }
+                                )
+
+                                LibraryTab.ALBUMS -> SortMenuButton(
+                                    options = AlbumSortOptions,
+                                    selectedField = uiState.albumsSort.field,
+                                    direction = uiState.albumsSort.direction,
+                                    isDefaultSort = uiState.albumsSort.field == AlbumSortField.ALPHABETICAL &&
+                                        uiState.albumsSort.direction == SortDirection.ASCENDING,
+                                    onSelectField = { viewModel.setAlbumsSortField(it) },
+                                    onSetDirection = { viewModel.setAlbumsSortDirection(it) }
+                                )
+
+                                LibraryTab.ARTISTS -> SortMenuButton(
+                                    options = ArtistSortOptions,
+                                    selectedField = uiState.artistsSort.field,
+                                    direction = uiState.artistsSort.direction,
+                                    isDefaultSort = uiState.artistsSort.field == ArtistSortField.ALPHABETICAL &&
+                                        uiState.artistsSort.direction == SortDirection.ASCENDING,
+                                    onSelectField = { viewModel.setArtistsSortField(it) },
+                                    onSetDirection = { viewModel.setArtistsSortDirection(it) }
+                                )
+
+                                LibraryTab.FAVORITES -> SortMenuButton(
+                                    options = TrackSortOptions,
+                                    selectedField = uiState.favoritesSort.field,
+                                    direction = uiState.favoritesSort.direction,
+                                    isDefaultSort = uiState.favoritesSort.field == TrackSortField.ALPHABETICAL &&
+                                        uiState.favoritesSort.direction == SortDirection.ASCENDING,
+                                    onSelectField = { viewModel.setFavoritesSortField(it) },
+                                    onSetDirection = { viewModel.setFavoritesSortDirection(it) }
+                                )
+
+                                LibraryTab.PLAYLISTS -> SortMenuButton(
+                                    options = PlaylistSortOptions,
+                                    selectedField = uiState.playlistsSort.field,
+                                    direction = uiState.playlistsSort.direction,
+                                    isDefaultSort = uiState.playlistsSort.field == PlaylistSortField.ALPHABETICAL &&
+                                        uiState.playlistsSort.direction == SortDirection.ASCENDING,
+                                    onSelectField = { viewModel.setPlaylistsSortField(it) },
+                                    onSetDirection = { viewModel.setPlaylistsSortDirection(it) }
+                                )
+                            }
+                        }
+                        IconButton(onClick = { showQueueSheet = true }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = "Coda di riproduzione",
+                                tint = if (uiState.playbackState.hasQueue) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    LocalContentColor.current
+                                }
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { showOverflowMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "Altre opzioni"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Scegli cartella") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onPickFolderClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Aggiorna libreria") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Refresh, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        viewModel.refreshLibrary()
+                                    }
+                                )
+                            }
                         }
                     }
                 )
@@ -242,20 +406,28 @@ fun LibraryRootScreen(
         ) {
             when (uiState.currentTab) {
                 LibraryTab.TRACKS -> TracksTab(
-                    tracks = filteredTracks,
+                    tracks = sortedTracks,
                     playlists = uiState.playlists,
                     currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
                     selectedFolderName = uiState.selectedFolderName,
                     onPickFolderClick = onPickFolderClick,
-                    onTrackClick = { track -> viewModel.playTrack(filteredTracks, track) },
+                    onTrackClick = { track -> viewModel.playTrack(sortedTracks, track) },
                     onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onAddToPlaylist = { playlistId, trackId ->
                         viewModel.addTrackToPlaylist(playlistId, trackId)
+                    },
+                    onAddToQueue = { track ->
+                        viewModel.addTrackToQueue(track)
+                        showQueueMessage("\"${track.title}\" aggiunto alla coda")
+                    },
+                    onPlayNext = { track ->
+                        viewModel.playTrackNext(track)
+                        showQueueMessage("\"${track.title}\" verrà riprodotto dopo")
                     }
                 )
 
                 LibraryTab.ALBUMS -> AlbumsTab(
-                    albums = filteredAlbums,
+                    albums = sortedAlbums,
                     selectedAlbum = uiState.selectedAlbum,
                     albumTracks = uiState.albumTracks,
                     playlists = uiState.playlists,
@@ -264,48 +436,91 @@ fun LibraryRootScreen(
                     onBackClick = { viewModel.selectAlbum(null) },
                     onTrackClick = { track -> viewModel.playTrack(uiState.albumTracks, track) },
                     onPlayAllClick = { tracks ->
-                        if (tracks.isNotEmpty()) viewModel.playTrack(tracks, tracks.first())
+                        if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
                     },
                     onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onAddToPlaylist = { playlistId, trackId ->
                         viewModel.addTrackToPlaylist(playlistId, trackId)
+                    },
+                    onAddToQueue = { track ->
+                        viewModel.addTrackToQueue(track)
+                        showQueueMessage("\"${track.title}\" aggiunto alla coda")
+                    },
+                    onPlayNext = { track ->
+                        viewModel.playTrackNext(track)
+                        showQueueMessage("\"${track.title}\" verrà riprodotto dopo")
+                    },
+                    onAddAllToQueue = { tracks ->
+                        if (tracks.isNotEmpty()) {
+                            viewModel.addTracksToQueue(tracks)
+                            showQueueMessage("${tracks.size} brani aggiunti alla coda")
+                        }
                     }
                 )
 
                 LibraryTab.ARTISTS -> ArtistsTab(
-                    artists = filteredArtists,
+                    artists = sortedArtists,
                     selectedArtist = uiState.selectedArtist,
                     artistTracks = uiState.artistTracks,
                     playlists = uiState.playlists,
                     currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
+                    showArtistFavoriteCount = uiState.artistsSort.field == ArtistSortField.FAVORITE_COUNT,
                     onArtistClick = { artist -> viewModel.selectArtist(artist) },
                     onBackClick = { viewModel.selectArtist(null) },
                     onTrackClick = { track -> viewModel.playTrack(uiState.artistTracks, track) },
                     onPlayAllClick = { tracks ->
-                        if (tracks.isNotEmpty()) viewModel.playTrack(tracks, tracks.first())
+                        if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
                     },
                     onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onAddToPlaylist = { playlistId, trackId ->
                         viewModel.addTrackToPlaylist(playlistId, trackId)
+                    },
+                    onAddToQueue = { track ->
+                        viewModel.addTrackToQueue(track)
+                        showQueueMessage("\"${track.title}\" aggiunto alla coda")
+                    },
+                    onPlayNext = { track ->
+                        viewModel.playTrackNext(track)
+                        showQueueMessage("\"${track.title}\" verrà riprodotto dopo")
+                    },
+                    onAddAllToQueue = { tracks ->
+                        if (tracks.isNotEmpty()) {
+                            viewModel.addTracksToQueue(tracks)
+                            showQueueMessage("${tracks.size} brani aggiunti alla coda")
+                        }
                     }
                 )
 
                 LibraryTab.FAVORITES -> FavoritesTab(
-                    favoriteTracks = uiState.favoriteTracks,
+                    favoriteTracks = sortedFavoriteTracks,
                     playlists = uiState.playlists,
                     currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
-                    onTrackClick = { track -> viewModel.playTrack(uiState.favoriteTracks, track) },
+                    onTrackClick = { track -> viewModel.playTrack(sortedFavoriteTracks, track) },
                     onPlayAllClick = { tracks ->
-                        if (tracks.isNotEmpty()) viewModel.playTrack(tracks, tracks.first())
+                        if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
                     },
                     onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onAddToPlaylist = { playlistId, trackId ->
                         viewModel.addTrackToPlaylist(playlistId, trackId)
+                    },
+                    onAddToQueue = { track ->
+                        viewModel.addTrackToQueue(track)
+                        showQueueMessage("\"${track.title}\" aggiunto alla coda")
+                    },
+                    onPlayNext = { track ->
+                        viewModel.playTrackNext(track)
+                        showQueueMessage("\"${track.title}\" verrà riprodotto dopo")
+                    },
+                    onAddAllToQueue = { tracks ->
+                        if (tracks.isNotEmpty()) {
+                            viewModel.addTracksToQueue(tracks)
+                            showQueueMessage("${tracks.size} brani aggiunti alla coda")
+                        }
                     }
                 )
 
                 LibraryTab.PLAYLISTS -> PlaylistsTab(
-                    playlists = uiState.playlists,
+                    playlists = sortedPlaylists,
                     selectedPlaylist = uiState.selectedPlaylist,
                     playlistTracks = uiState.playlistTracks,
                     allTracks = uiState.tracks,
@@ -319,7 +534,7 @@ fun LibraryRootScreen(
                     onDeletePlaylist = { playlistId -> viewModel.deletePlaylist(playlistId) },
                     onTrackClick = { track -> viewModel.playTrack(uiState.playlistTracks, track) },
                     onPlayAllClick = { tracks ->
-                        if (tracks.isNotEmpty()) viewModel.playTrack(tracks, tracks.first())
+                        if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
                     },
                     onRemoveTrackFromPlaylist = { playlistId, trackId ->
                         viewModel.removeTrackFromPlaylist(playlistId, trackId)
@@ -332,6 +547,20 @@ fun LibraryRootScreen(
                     },
                     onUpdatePlaylistArtwork = { playlistId, artworkUri ->
                         viewModel.updatePlaylistArtwork(playlistId, artworkUri)
+                    },
+                    onAddToQueue = { track ->
+                        viewModel.addTrackToQueue(track)
+                        showQueueMessage("\"${track.title}\" aggiunto alla coda")
+                    },
+                    onPlayNext = { track ->
+                        viewModel.playTrackNext(track)
+                        showQueueMessage("\"${track.title}\" verrà riprodotto dopo")
+                    },
+                    onAddAllToQueue = { tracks ->
+                        if (tracks.isNotEmpty()) {
+                            viewModel.addTracksToQueue(tracks)
+                            showQueueMessage("${tracks.size} brani aggiunti alla coda")
+                        }
                     }
                 )
             }
@@ -352,6 +581,25 @@ fun LibraryRootScreen(
             onSeekTo = { positionMs -> viewModel.seekTo(positionMs) },
             onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
             onSetRepeatMode = { mode -> viewModel.setRepeatMode(mode) },
+            onSetShuffleEnabled = { enabled -> viewModel.setShuffleEnabled(enabled) },
+            onPlayQueueItem = { index -> viewModel.playQueueItemAt(index) },
+            onRemoveQueueItem = { index -> viewModel.removeFromQueue(index) },
+            onMoveQueueItem = { fromIndex, toIndex -> viewModel.moveQueueItem(fromIndex, toIndex) },
+            onClearQueue = {
+                viewModel.clearQueue()
+                showFullPlayer = false
+            }
+        )
+    }
+
+    if (showQueueSheet) {
+        QueueBottomSheet(
+            playbackState = uiState.playbackState,
+            onDismiss = { showQueueSheet = false },
+            onPlayQueueItem = { index -> viewModel.playQueueItemAt(index) },
+            onRemoveQueueItem = { index -> viewModel.removeFromQueue(index) },
+            onMoveQueueItem = { fromIndex, toIndex -> viewModel.moveQueueItem(fromIndex, toIndex) },
+            onClearQueue = { viewModel.clearQueue() },
             onSetShuffleEnabled = { enabled -> viewModel.setShuffleEnabled(enabled) }
         )
     }

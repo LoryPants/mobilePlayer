@@ -9,13 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +48,9 @@ fun AlbumsTab(
     onPlayAllClick: (List<Track>) -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (PlaylistId, TrackId) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (selectedAlbum != null) {
@@ -59,6 +64,9 @@ fun AlbumsTab(
             onPlayAllClick = { onPlayAllClick(albumTracks) },
             onToggleFavorite = onToggleFavorite,
             onAddToPlaylist = onAddToPlaylist,
+            onAddToQueue = onAddToQueue,
+            onPlayNext = onPlayNext,
+            onAddAllToQueue = { onAddAllToQueue(albumTracks) },
             modifier = modifier
         )
     } else {
@@ -148,6 +156,9 @@ fun AlbumDetailView(
     onPlayAllClick: () -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (PlaylistId, TrackId) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddAllToQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     androidx.activity.compose.BackHandler(onBack = onBackClick)
@@ -189,13 +200,21 @@ fun AlbumDetailView(
             }
 
             if (tracks.isNotEmpty()) {
-                Button(
+                IconButton(onClick = onAddAllToQueue) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        contentDescription = "Aggiungi alla coda"
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                FilledIconButton(
                     onClick = onPlayAllClick,
-                    modifier = Modifier.padding(start = 8.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Riproduci")
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Riproduci"
+                    )
                 }
             }
         }
@@ -210,7 +229,9 @@ fun AlbumDetailView(
                     isPlaying = track.id == currentPlayingTrackId,
                     onClick = { onTrackClick(track) },
                     onToggleFavorite = { onToggleFavorite(track) },
-                    onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) }
+                    onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) },
+                    onAddToQueue = { onAddToQueue(track) },
+                    onPlayNext = { onPlayNext(track) }
                 )
             }
         }

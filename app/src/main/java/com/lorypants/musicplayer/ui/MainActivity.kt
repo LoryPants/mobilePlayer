@@ -61,6 +61,7 @@ fun MusicPlayerApp() {
                 libraryPreferencesPort = container.libraryPreferencesPort,
                 audioPlaybackPort = container.audioPlaybackPort,
                 playTrackFromListUseCase = container.playTrackFromListUseCase,
+                manageQueueUseCase = container.manageQueueUseCase,
                 toggleFavoriteUseCase = container.toggleFavoriteUseCase,
                 managePlaylistUseCase = container.managePlaylistUseCase
             )

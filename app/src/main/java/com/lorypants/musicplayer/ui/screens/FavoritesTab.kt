@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +37,9 @@ fun FavoritesTab(
     onPlayAllClick: (List<Track>) -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (PlaylistId, TrackId) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (favoriteTracks.isEmpty()) {
@@ -52,22 +58,39 @@ fun FavoritesTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${favoriteTracks.size} brani preferiti",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "${favoriteTracks.size} preferiti",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
-                Button(onClick = { onPlayAllClick(favoriteTracks) }) {
-                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Riproduci tutti")
+                IconButton(onClick = { onAddAllToQueue(favoriteTracks) }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        contentDescription = "Aggiungi alla coda"
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                FilledIconButton(
+                    onClick = { onPlayAllClick(favoriteTracks) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Riproduci tutti",
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
                 items(favoriteTracks, key = { it.id.value }) { track ->
                     TrackListItem(
                         track = track,
@@ -75,7 +98,9 @@ fun FavoritesTab(
                         isPlaying = track.id == currentPlayingTrackId,
                         onClick = { onTrackClick(track) },
                         onToggleFavorite = { onToggleFavorite(track) },
-                        onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) }
+                        onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) },
+                        onAddToQueue = { onAddToQueue(track) },
+                        onPlayNext = { onPlayNext(track) }
                     )
                 }
             }

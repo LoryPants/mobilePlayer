@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +43,16 @@ fun ArtistsTab(
     artistTracks: List<Track>,
     playlists: List<Playlist>,
     currentPlayingTrackId: TrackId?,
+    showArtistFavoriteCount: Boolean = false,
     onArtistClick: (Artist) -> Unit,
     onBackClick: () -> Unit,
     onTrackClick: (Track) -> Unit,
     onPlayAllClick: (List<Track>) -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (PlaylistId, TrackId) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (selectedArtist != null) {
@@ -60,6 +66,9 @@ fun ArtistsTab(
             onPlayAllClick = { onPlayAllClick(artistTracks) },
             onToggleFavorite = onToggleFavorite,
             onAddToPlaylist = onAddToPlaylist,
+            onAddToQueue = onAddToQueue,
+            onPlayNext = onPlayNext,
+            onAddAllToQueue = { onAddAllToQueue(artistTracks) },
             modifier = modifier
         )
     } else {
@@ -79,6 +88,7 @@ fun ArtistsTab(
                 items(artists, key = { it.id.value }) { artist ->
                     ArtistListItem(
                         artist = artist,
+                        showFavoriteCount = showArtistFavoriteCount,
                         onClick = { onArtistClick(artist) }
                     )
                 }
@@ -91,7 +101,8 @@ fun ArtistsTab(
 fun ArtistListItem(
     artist: Artist,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showFavoriteCount: Boolean = false
 ) {
     Surface(
         modifier = modifier
@@ -121,8 +132,13 @@ fun ArtistListItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val subtitle = if (showFavoriteCount || artist.favoriteTrackCount > 0) {
+                    "${artist.trackCount} brani • ${artist.favoriteTrackCount} preferiti"
+                } else {
+                    "${artist.trackCount} brani"
+                }
                 Text(
-                    text = "${artist.trackCount} brani",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -142,6 +158,9 @@ fun ArtistDetailView(
     onPlayAllClick: () -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (PlaylistId, TrackId) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddAllToQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     androidx.activity.compose.BackHandler(onBack = onBackClick)
@@ -178,13 +197,21 @@ fun ArtistDetailView(
             }
 
             if (tracks.isNotEmpty()) {
-                Button(
+                IconButton(onClick = onAddAllToQueue) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        contentDescription = "Aggiungi alla coda"
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                FilledIconButton(
                     onClick = onPlayAllClick,
-                    modifier = Modifier.padding(start = 8.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Riproduci")
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Riproduci"
+                    )
                 }
             }
         }
@@ -199,7 +226,9 @@ fun ArtistDetailView(
                     isPlaying = track.id == currentPlayingTrackId,
                     onClick = { onTrackClick(track) },
                     onToggleFavorite = { onToggleFavorite(track) },
-                    onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) }
+                    onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) },
+                    onAddToQueue = { onAddToQueue(track) },
+                    onPlayNext = { onPlayNext(track) }
                 )
             }
         }

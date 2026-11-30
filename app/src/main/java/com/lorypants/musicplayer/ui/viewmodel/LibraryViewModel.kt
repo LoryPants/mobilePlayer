@@ -4,13 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lorypants.musicplayer.domain.model.Album
+import com.lorypants.musicplayer.domain.model.AlbumSortField
 import com.lorypants.musicplayer.domain.model.Artist
+import com.lorypants.musicplayer.domain.model.ArtistSortField
+import com.lorypants.musicplayer.domain.model.PlaybackState
 import com.lorypants.musicplayer.domain.model.Playlist
 import com.lorypants.musicplayer.domain.model.PlaylistId
+import com.lorypants.musicplayer.domain.model.PlaylistSortField
 import com.lorypants.musicplayer.domain.model.RepeatMode
+import com.lorypants.musicplayer.domain.model.SortDirection
 import com.lorypants.musicplayer.domain.model.Track
 import com.lorypants.musicplayer.domain.model.TrackId
+import com.lorypants.musicplayer.domain.model.TrackSortField
 import com.lorypants.musicplayer.domain.port.`in`.ManagePlaylistUseCase
+import com.lorypants.musicplayer.domain.port.`in`.ManageQueueUseCase
 import com.lorypants.musicplayer.domain.port.`in`.PlayTrackFromListUseCase
 import com.lorypants.musicplayer.domain.port.`in`.ToggleFavoriteUseCase
 import com.lorypants.musicplayer.domain.port.out.AudioPlaybackPort
@@ -29,6 +36,7 @@ class LibraryViewModel(
     private val libraryPreferencesPort: LibraryPreferencesPort,
     private val audioPlaybackPort: AudioPlaybackPort,
     private val playTrackFromListUseCase: PlayTrackFromListUseCase,
+    private val manageQueueUseCase: ManageQueueUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
     private val managePlaylistUseCase: ManagePlaylistUseCase
 ) : ViewModel() {
@@ -58,8 +66,7 @@ class LibraryViewModel(
                             }
                         } ?: current.artistTracks,
                         playlistTracks = current.selectedPlaylist?.let { pl ->
-                            val idSet = pl.trackIds.map { it.value }.toSet()
-                            tracks.filter { idSet.contains(it.id.value) }
+                            resolvePlaylistTracks(pl, tracks)
                         } ?: current.playlistTracks
                     )
                 }
@@ -89,7 +96,13 @@ class LibraryViewModel(
     private fun observePreferences() {
         viewModelScope.launch {
             libraryPreferencesPort.observeFavoriteTracks().collect { favorites ->
-                _uiState.update { it.copy(favoriteTracks = favorites) }
+                val favoriteIds = favorites.map { it.id.value }.toSet()
+                _uiState.update { current ->
+                    current.copy(
+                        favoriteTracks = favorites,
+                        playbackState = syncPlaybackFavorites(current.playbackState, favoriteIds)
+                    )
+                }
             }
         }
 
@@ -100,8 +113,7 @@ class LibraryViewModel(
                         playlists.firstOrNull { it.id == sel.id }
                     }
                     val updatedPlaylistTracks = updatedSelected?.let { pl ->
-                        val idSet = pl.trackIds.map { it.value }.toSet()
-                        current.tracks.filter { idSet.contains(it.id.value) }
+                        resolvePlaylistTracks(pl, current.tracks)
                     } ?: emptyList()
 
                     current.copy(
@@ -117,9 +129,41 @@ class LibraryViewModel(
     private fun observePlayback() {
         viewModelScope.launch {
             audioPlaybackPort.playbackState.collect { playbackState ->
-                _uiState.update { it.copy(playbackState = playbackState) }
+                _uiState.update { current ->
+                    val favoriteIds = current.favoriteTracks.map { it.id.value }.toSet()
+                    current.copy(
+                        playbackState = syncPlaybackFavorites(playbackState, favoriteIds)
+                    )
+                }
             }
         }
+    }
+
+    private fun resolvePlaylistTracks(playlist: Playlist, allTracks: List<Track>): List<Track> {
+        val tracksById = allTracks.associateBy { it.id.value }
+        return playlist.trackIds.mapNotNull { id -> tracksById[id.value] }
+    }
+
+    private fun syncPlaybackFavorites(
+        playbackState: PlaybackState,
+        favoriteIds: Set<String>
+    ): PlaybackState {
+        val updatedCurrent = playbackState.currentTrack?.let { track ->
+            val isFav = favoriteIds.contains(track.id.value)
+            if (track.isFavorite == isFav) track else track.copy(isFavorite = isFav)
+        }
+        val updatedQueue = playbackState.queue.map { item ->
+            val isFav = favoriteIds.contains(item.track.id.value)
+            if (item.track.isFavorite == isFav) {
+                item
+            } else {
+                item.copy(track = item.track.copy(isFavorite = isFav))
+            }
+        }
+        return playbackState.copy(
+            currentTrack = updatedCurrent,
+            queue = updatedQueue
+        )
     }
 
     fun refreshLibrary() {
@@ -174,6 +218,76 @@ class LibraryViewModel(
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun setTracksSortField(field: TrackSortField) {
+        _uiState.update { it.copy(tracksSort = it.tracksSort.copy(field = field)) }
+    }
+
+    fun setTracksSortDirection(direction: SortDirection) {
+        _uiState.update { it.copy(tracksSort = it.tracksSort.copy(direction = direction)) }
+    }
+
+    fun toggleTracksSortDirection() {
+        _uiState.update {
+            it.copy(tracksSort = it.tracksSort.copy(direction = it.tracksSort.direction.toggled()))
+        }
+    }
+
+    fun setAlbumsSortField(field: AlbumSortField) {
+        _uiState.update { it.copy(albumsSort = it.albumsSort.copy(field = field)) }
+    }
+
+    fun setAlbumsSortDirection(direction: SortDirection) {
+        _uiState.update { it.copy(albumsSort = it.albumsSort.copy(direction = direction)) }
+    }
+
+    fun toggleAlbumsSortDirection() {
+        _uiState.update {
+            it.copy(albumsSort = it.albumsSort.copy(direction = it.albumsSort.direction.toggled()))
+        }
+    }
+
+    fun setArtistsSortField(field: ArtistSortField) {
+        _uiState.update { it.copy(artistsSort = it.artistsSort.copy(field = field)) }
+    }
+
+    fun setArtistsSortDirection(direction: SortDirection) {
+        _uiState.update { it.copy(artistsSort = it.artistsSort.copy(direction = direction)) }
+    }
+
+    fun toggleArtistsSortDirection() {
+        _uiState.update {
+            it.copy(artistsSort = it.artistsSort.copy(direction = it.artistsSort.direction.toggled()))
+        }
+    }
+
+    fun setFavoritesSortField(field: TrackSortField) {
+        _uiState.update { it.copy(favoritesSort = it.favoritesSort.copy(field = field)) }
+    }
+
+    fun setFavoritesSortDirection(direction: SortDirection) {
+        _uiState.update { it.copy(favoritesSort = it.favoritesSort.copy(direction = direction)) }
+    }
+
+    fun toggleFavoritesSortDirection() {
+        _uiState.update {
+            it.copy(favoritesSort = it.favoritesSort.copy(direction = it.favoritesSort.direction.toggled()))
+        }
+    }
+
+    fun setPlaylistsSortField(field: PlaylistSortField) {
+        _uiState.update { it.copy(playlistsSort = it.playlistsSort.copy(field = field)) }
+    }
+
+    fun setPlaylistsSortDirection(direction: SortDirection) {
+        _uiState.update { it.copy(playlistsSort = it.playlistsSort.copy(direction = direction)) }
+    }
+
+    fun togglePlaylistsSortDirection() {
+        _uiState.update {
+            it.copy(playlistsSort = it.playlistsSort.copy(direction = it.playlistsSort.direction.toggled()))
+        }
+    }
+
     fun selectAlbum(album: Album?) {
         _uiState.update { current ->
             val albumTracks = if (album != null) {
@@ -202,8 +316,7 @@ class LibraryViewModel(
     fun selectPlaylist(playlist: Playlist?) {
         _uiState.update { current ->
             val tracks = if (playlist != null) {
-                val idSet = playlist.trackIds.map { it.value }.toSet()
-                current.tracks.filter { idSet.contains(it.id.value) }
+                resolvePlaylistTracks(playlist, current.tracks)
             } else {
                 emptyList()
             }
@@ -213,6 +326,42 @@ class LibraryViewModel(
 
     fun playTrack(tracks: List<Track>, track: Track) {
         playTrackFromListUseCase(tracks = tracks, selectedTrack = track)
+    }
+
+    fun playQueue(tracks: List<Track>, startIndex: Int = 0) {
+        manageQueueUseCase.playTracks(tracks = tracks, startIndex = startIndex)
+    }
+
+    fun addTrackToQueue(track: Track) {
+        manageQueueUseCase.addTrackToQueue(track)
+    }
+
+    fun addTracksToQueue(tracks: List<Track>) {
+        manageQueueUseCase.addTracksToQueue(tracks)
+    }
+
+    fun playTrackNext(track: Track) {
+        manageQueueUseCase.playTrackNext(track)
+    }
+
+    fun playTracksNext(tracks: List<Track>) {
+        manageQueueUseCase.playTracksNext(tracks)
+    }
+
+    fun playQueueItemAt(index: Int) {
+        manageQueueUseCase.playQueueItemAt(index)
+    }
+
+    fun removeFromQueue(index: Int) {
+        manageQueueUseCase.removeFromQueue(index)
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        manageQueueUseCase.moveQueueItem(fromIndex = fromIndex, toIndex = toIndex)
+    }
+
+    fun clearQueue() {
+        manageQueueUseCase.clearQueue()
     }
 
     fun toggleFavorite(track: Track) {
@@ -313,6 +462,7 @@ class LibraryViewModel(
         private val libraryPreferencesPort: LibraryPreferencesPort,
         private val audioPlaybackPort: AudioPlaybackPort,
         private val playTrackFromListUseCase: PlayTrackFromListUseCase,
+        private val manageQueueUseCase: ManageQueueUseCase,
         private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
         private val managePlaylistUseCase: ManagePlaylistUseCase
     ) : ViewModelProvider.Factory {
@@ -323,6 +473,7 @@ class LibraryViewModel(
                 libraryPreferencesPort,
                 audioPlaybackPort,
                 playTrackFromListUseCase,
+                manageQueueUseCase,
                 toggleFavoriteUseCase,
                 managePlaylistUseCase
             ) as T

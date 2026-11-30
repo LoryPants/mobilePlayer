@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Clear
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -41,6 +43,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -115,6 +118,9 @@ fun PlaylistsTab(
     onAddTracksToPlaylist: (PlaylistId, List<TrackId>) -> Unit,
     onRemoveTracksFromPlaylist: (PlaylistId, List<TrackId>) -> Unit,
     onUpdatePlaylistArtwork: (PlaylistId, String?) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddAllToQueue: (List<Track>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -147,6 +153,9 @@ fun PlaylistsTab(
             onAddTracks = { trackIds -> onAddTracksToPlaylist(selectedPlaylist.id, trackIds) },
             onRemoveTracks = { trackIds -> onRemoveTracksFromPlaylist(selectedPlaylist.id, trackIds) },
             onUpdateArtwork = { artworkUri -> onUpdatePlaylistArtwork(selectedPlaylist.id, artworkUri) },
+            onAddToQueue = onAddToQueue,
+            onPlayNext = onPlayNext,
+            onAddAllToQueue = { onAddAllToQueue(playlistTracks) },
             modifier = modifier
         )
     } else {
@@ -251,6 +260,9 @@ fun PlaylistDetailView(
     onAddTracks: (List<TrackId>) -> Unit,
     onRemoveTracks: (List<TrackId>) -> Unit,
     onUpdateArtwork: (String?) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddAllToQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -393,6 +405,18 @@ fun PlaylistDetailView(
                             expanded = showOptionsDropdown,
                             onDismissRequest = { showOptionsDropdown = false }
                         ) {
+                            if (tracks.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Aggiungi alla coda") },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        showOptionsDropdown = false
+                                        onAddAllToQueue()
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Cambia copertina") },
                                 leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
@@ -458,6 +482,17 @@ fun PlaylistDetailView(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Riproduci")
                         }
+                    }
+
+                    IconButton(
+                        onClick = onAddAllToQueue,
+                        enabled = tracks.isNotEmpty(),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = "Aggiungi playlist alla coda"
+                        )
                     }
 
                     FilledTonalIconButton(
@@ -549,12 +584,55 @@ fun PlaylistDetailView(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = { onRemoveTrack(track.id) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Rimuovi dalla playlist",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Box {
+                                var showTrackMenu by remember { mutableStateOf(false) }
+                                IconButton(onClick = { showTrackMenu = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "Opzioni brano",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showTrackMenu,
+                                    onDismissRequest = { showTrackMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Aggiungi alla coda") },
+                                        leadingIcon = {
+                                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            onAddToQueue(track)
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Riproduci dopo") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.QueuePlayNext, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            onPlayNext(track)
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text("Rimuovi dalla playlist", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            onRemoveTrack(track.id)
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

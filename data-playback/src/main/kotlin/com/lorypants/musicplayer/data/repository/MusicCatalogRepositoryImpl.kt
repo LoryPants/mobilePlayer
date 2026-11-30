@@ -119,6 +119,7 @@ class MusicCatalogRepositoryImpl(
                 id = artistId,
                 name = artistName,
                 trackCount = artistTracks.size,
+                favoriteTrackCount = artistTracks.count { it.isFavorite },
                 artworkUri = firstWithArtwork?.artworkUri
             )
         }

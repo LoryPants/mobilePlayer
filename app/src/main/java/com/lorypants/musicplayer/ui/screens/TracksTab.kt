@@ -15,15 +15,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +68,8 @@ fun TracksTab(
     onTrackClick: (Track) -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (PlaylistId, TrackId) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (tracks.isEmpty()) {
@@ -112,7 +117,9 @@ fun TracksTab(
                     isPlaying = track.id == currentPlayingTrackId,
                     onClick = { onTrackClick(track) },
                     onToggleFavorite = { onToggleFavorite(track) },
-                    onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) }
+                    onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, track.id) },
+                    onAddToQueue = { onAddToQueue(track) },
+                    onPlayNext = { onPlayNext(track) }
                 )
             }
         }
@@ -127,7 +134,9 @@ fun TrackListItem(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: (PlaylistId) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddToQueue: () -> Unit = {},
+    onPlayNext: () -> Unit = {}
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
@@ -202,6 +211,27 @@ fun TrackListItem(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Aggiungi alla coda") },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
+                        },
+                        onClick = {
+                            onAddToQueue()
+                            showMenu = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Riproduci dopo") },
+                        leadingIcon = {
+                            Icon(Icons.Default.QueuePlayNext, contentDescription = null)
+                        },
+                        onClick = {
+                            onPlayNext()
+                            showMenu = false
+                        }
+                    )
+                    HorizontalDivider()
                     if (playlists.isEmpty()) {
                         DropdownMenuItem(
                             text = { Text("Nessuna playlist disponibile") },
