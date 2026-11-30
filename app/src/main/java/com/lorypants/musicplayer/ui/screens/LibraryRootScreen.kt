@@ -101,6 +101,8 @@ fun LibraryRootScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentPlayingTrackId by viewModel.currentPlayingTrackId.collectAsStateWithLifecycle()
+    val hasQueue by viewModel.hasQueue.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var isSearchActive by remember { mutableStateOf(false) }
@@ -311,7 +313,7 @@ fun LibraryRootScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                                 contentDescription = "Coda di riproduzione",
-                                tint = if (uiState.playbackState.hasQueue) {
+                                tint = if (hasQueue) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     LocalContentColor.current
@@ -369,11 +371,8 @@ fun LibraryRootScreen(
         },
         bottomBar = {
             Column {
-                MiniPlayerBar(
-                    playbackState = uiState.playbackState,
-                    onTogglePlayPause = { viewModel.togglePlayPause() },
-                    onSkipNext = { viewModel.skipNext() },
-                    onSkipPrevious = { viewModel.skipPrevious() },
+                MiniPlayerHost(
+                    viewModel = viewModel,
                     onClick = { showFullPlayer = true }
                 )
 
@@ -421,7 +420,7 @@ fun LibraryRootScreen(
                 LibraryTab.TRACKS -> TracksTab(
                     tracks = sortedTracks,
                     playlists = uiState.playlists,
-                    currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
+                    currentPlayingTrackId = currentPlayingTrackId,
                     selectedFolderName = uiState.selectedFolderName,
                     hasLoadedCatalog = uiState.hasLoadedCatalog,
                     onPickFolderClick = onPickFolderClick,
@@ -445,7 +444,7 @@ fun LibraryRootScreen(
                     selectedAlbum = uiState.selectedAlbum,
                     albumTracks = uiState.albumTracks,
                     playlists = uiState.playlists,
-                    currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
+                    currentPlayingTrackId = currentPlayingTrackId,
                     hasLoadedCatalog = uiState.hasLoadedCatalog,
                     onAlbumClick = { album -> viewModel.selectAlbum(album) },
                     onBackClick = { viewModel.selectAlbum(null) },
@@ -481,7 +480,7 @@ fun LibraryRootScreen(
                     selectedArtist = uiState.selectedArtist,
                     artistTracks = uiState.artistTracks,
                     playlists = uiState.playlists,
-                    currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
+                    currentPlayingTrackId = currentPlayingTrackId,
                     showArtistFavoriteCount = uiState.artistsSort.field == ArtistSortField.FAVORITE_COUNT,
                     hasLoadedCatalog = uiState.hasLoadedCatalog,
                     onArtistClick = { artist -> viewModel.selectArtist(artist) },
@@ -516,7 +515,7 @@ fun LibraryRootScreen(
                 LibraryTab.FAVORITES -> FavoritesTab(
                     favoriteTracks = sortedFavoriteTracks,
                     playlists = uiState.playlists,
-                    currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
+                    currentPlayingTrackId = currentPlayingTrackId,
                     onTrackClick = { track -> viewModel.playTrack(sortedFavoriteTracks, track) },
                     onPlayAllClick = { tracks ->
                         if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
@@ -549,7 +548,7 @@ fun LibraryRootScreen(
                     selectedPlaylist = uiState.selectedPlaylist,
                     playlistTracks = uiState.playlistTracks,
                     allTracks = uiState.tracks,
-                    currentPlayingTrackId = uiState.playbackState.currentTrack?.id,
+                    currentPlayingTrackId = currentPlayingTrackId,
                     onPlaylistClick = { playlist -> viewModel.selectPlaylist(playlist) },
                     onBackClick = { viewModel.selectPlaylist(null) },
                     onCreatePlaylist = { name -> viewModel.createPlaylist(name) },
@@ -599,35 +598,80 @@ fun LibraryRootScreen(
         }
     }
 
-    if (showFullPlayer && uiState.playbackState.currentTrack != null) {
-        PlayerBottomSheet(
-            playbackState = uiState.playbackState,
-            onDismiss = { showFullPlayer = false },
-            onTogglePlayPause = { viewModel.togglePlayPause() },
-            onSkipNext = { viewModel.skipNext() },
-            onSkipPrevious = { viewModel.skipPrevious() },
-            onSeekTo = { positionMs -> viewModel.seekTo(positionMs) },
-            onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
-            onSetRepeatMode = { mode -> viewModel.setRepeatMode(mode) },
-            onSetShuffleEnabled = { enabled -> viewModel.setShuffleEnabled(enabled) },
-            onPlayQueueItem = { index -> viewModel.playQueueItemAt(index) },
-            onRemoveQueueItem = { index -> viewModel.removeFromQueue(index) },
-            onMoveQueueItem = { fromIndex, toIndex -> viewModel.moveQueueItem(fromIndex, toIndex) },
-            onClearQueue = {
-                viewModel.clearQueue()
-                showFullPlayer = false
-            }
+    if (showFullPlayer) {
+        PlayerBottomSheetHost(
+            viewModel = viewModel,
+            onDismiss = { showFullPlayer = false }
         )
     }
 
     if (showQueueSheet) {
-        QueueBottomSheet(
-            playbackState = uiState.playbackState,
-            onDismiss = { showQueueSheet = false },
-            onPlayQueueItem = { index -> viewModel.playQueueItemAt(index) },
-            onRemoveQueueItem = { index -> viewModel.removeFromQueue(index) },
-            onMoveQueueItem = { fromIndex, toIndex -> viewModel.moveQueueItem(fromIndex, toIndex) },
-            onClearQueue = { viewModel.clearQueue() }
+        QueueBottomSheetHost(
+            viewModel = viewModel,
+            onDismiss = { showQueueSheet = false }
         )
     }
+}
+
+@Composable
+private fun MiniPlayerHost(
+    viewModel: LibraryViewModel,
+    onClick: () -> Unit
+) {
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    MiniPlayerBar(
+        playbackState = playbackState,
+        onTogglePlayPause = { viewModel.togglePlayPause() },
+        onSkipNext = { viewModel.skipNext() },
+        onSkipPrevious = { viewModel.skipPrevious() },
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun PlayerBottomSheetHost(
+    viewModel: LibraryViewModel,
+    onDismiss: () -> Unit
+) {
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    if (playbackState.currentTrack == null) {
+        LaunchedEffect(Unit) {
+            onDismiss()
+        }
+        return
+    }
+    PlayerBottomSheet(
+        playbackState = playbackState,
+        onDismiss = onDismiss,
+        onTogglePlayPause = { viewModel.togglePlayPause() },
+        onSkipNext = { viewModel.skipNext() },
+        onSkipPrevious = { viewModel.skipPrevious() },
+        onSeekTo = { positionMs -> viewModel.seekTo(positionMs) },
+        onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
+        onSetRepeatMode = { mode -> viewModel.setRepeatMode(mode) },
+        onSetShuffleEnabled = { enabled -> viewModel.setShuffleEnabled(enabled) },
+        onPlayQueueItem = { index -> viewModel.playQueueItemAt(index) },
+        onRemoveQueueItem = { index -> viewModel.removeFromQueue(index) },
+        onMoveQueueItem = { fromIndex, toIndex -> viewModel.moveQueueItem(fromIndex, toIndex) },
+        onClearQueue = {
+            viewModel.clearQueue()
+            onDismiss()
+        }
+    )
+}
+
+@Composable
+private fun QueueBottomSheetHost(
+    viewModel: LibraryViewModel,
+    onDismiss: () -> Unit
+) {
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    QueueBottomSheet(
+        playbackState = playbackState,
+        onDismiss = onDismiss,
+        onPlayQueueItem = { index -> viewModel.playQueueItemAt(index) },
+        onRemoveQueueItem = { index -> viewModel.removeFromQueue(index) },
+        onMoveQueueItem = { fromIndex, toIndex -> viewModel.moveQueueItem(fromIndex, toIndex) },
+        onClearQueue = { viewModel.clearQueue() }
+    )
 }

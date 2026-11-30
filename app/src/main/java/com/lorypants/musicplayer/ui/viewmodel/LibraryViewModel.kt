@@ -28,8 +28,12 @@ import com.lorypants.musicplayer.domain.port.out.SortPreferencesPort
 import com.lorypants.musicplayer.ui.state.LibraryTab
 import com.lorypants.musicplayer.ui.state.LibraryUiState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -56,6 +60,22 @@ class LibraryViewModel(
         }
     )
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+
+    private val _playbackState = MutableStateFlow(PlaybackState())
+    val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
+
+    val currentPlayingTrackId: StateFlow<TrackId?> = playbackState
+        .map { it.currentTrack?.id }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val hasQueue: StateFlow<Boolean> = playbackState
+        .map { it.hasQueue }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    @Volatile
+    private var latestFavoriteIds: Set<String> = emptySet()
 
     private var hasAttemptedQueueRestore = false
     private var lastAutoResyncMs = 0L
@@ -126,11 +146,12 @@ class LibraryViewModel(
         viewModelScope.launch {
             libraryPreferencesPort.observeFavoriteTracks().collect { favorites ->
                 val favoriteIds = favorites.map { it.id.value }.toSet()
+                latestFavoriteIds = favoriteIds
                 _uiState.update { current ->
-                    current.copy(
-                        favoriteTracks = favorites,
-                        playbackState = syncPlaybackFavorites(current.playbackState, favoriteIds)
-                    )
+                    current.copy(favoriteTracks = favorites)
+                }
+                _playbackState.update { currentPlayback ->
+                    syncPlaybackFavorites(currentPlayback, favoriteIds)
                 }
             }
         }
@@ -157,13 +178,8 @@ class LibraryViewModel(
 
     private fun observePlayback() {
         viewModelScope.launch {
-            audioPlaybackPort.playbackState.collect { playbackState ->
-                _uiState.update { current ->
-                    val favoriteIds = current.favoriteTracks.map { it.id.value }.toSet()
-                    current.copy(
-                        playbackState = syncPlaybackFavorites(playbackState, favoriteIds)
-                    )
-                }
+            audioPlaybackPort.playbackState.collect { rawPlaybackState ->
+                _playbackState.value = syncPlaybackFavorites(rawPlaybackState, latestFavoriteIds)
             }
         }
 
@@ -187,22 +203,29 @@ class LibraryViewModel(
         playbackState: PlaybackState,
         favoriteIds: Set<String>
     ): PlaybackState {
-        val updatedCurrent = playbackState.currentTrack?.let { track ->
+        val currentTrack = playbackState.currentTrack
+        val updatedCurrent = currentTrack?.let { track ->
             val isFav = favoriteIds.contains(track.id.value)
             if (track.isFavorite == isFav) track else track.copy(isFavorite = isFav)
         }
+        var queueChanged = false
         val updatedQueue = playbackState.queue.map { item ->
             val isFav = favoriteIds.contains(item.track.id.value)
             if (item.track.isFavorite == isFav) {
                 item
             } else {
+                queueChanged = true
                 item.copy(track = item.track.copy(isFavorite = isFav))
             }
         }
-        return playbackState.copy(
-            currentTrack = updatedCurrent,
-            queue = updatedQueue
-        )
+        return if (updatedCurrent === currentTrack && !queueChanged) {
+            playbackState
+        } else {
+            playbackState.copy(
+                currentTrack = updatedCurrent,
+                queue = if (queueChanged) updatedQueue else playbackState.queue
+            )
+        }
     }
 
     fun ensureLibraryLoaded() {

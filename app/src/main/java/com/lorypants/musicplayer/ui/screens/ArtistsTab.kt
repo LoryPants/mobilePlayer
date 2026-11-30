@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,7 +94,11 @@ fun ArtistsTab(
             }
         } else {
             LazyColumn(modifier = modifier.fillMaxSize()) {
-                items(artists, key = { it.id.value }) { artist ->
+                items(
+                    items = artists,
+                    key = { it.id.value },
+                    contentType = { "artist" }
+                ) { artist ->
                     ArtistListItem(
                         artist = artist,
                         showFavoriteCount = showArtistFavoriteCount,
@@ -112,45 +117,43 @@ fun ArtistListItem(
     modifier: Modifier = Modifier,
     showFavoriteCount: Boolean = false
 ) {
-    Surface(
+    val subtitle = remember(showFavoriteCount, artist.trackCount, artist.favoriteTrackCount) {
+        if (showFavoriteCount || artist.favoriteTrackCount > 0) {
+            "${artist.trackCount} brani • ${artist.favoriteTrackCount} preferiti"
+        } else {
+            "${artist.trackCount} brani"
+        }
+    }
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ArtworkImage(
-                artworkUri = artist.artworkUri,
-                size = 52.dp,
-                shape = CircleShape,
-                fallbackIcon = Icons.Default.Person,
-                contentDescription = artist.name
+        ArtworkImage(
+            artworkUri = artist.artworkUri,
+            size = 52.dp,
+            shape = CircleShape,
+            fallbackIcon = Icons.Default.Person,
+            contentDescription = artist.name
+        )
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = artist.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = artist.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val subtitle = if (showFavoriteCount || artist.favoriteTrackCount > 0) {
-                    "${artist.trackCount} brani • ${artist.favoriteTrackCount} preferiti"
-                } else {
-                    "${artist.trackCount} brani"
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -234,7 +237,11 @@ fun ArtistDetailView(
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(tracks, key = { it.id.value }) { track ->
+            items(
+                items = tracks,
+                key = { it.id.value },
+                contentType = { "track" }
+            ) { track ->
                 TrackListItem(
                     track = track,
                     playlists = playlists,

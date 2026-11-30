@@ -4,7 +4,6 @@ import com.lorypants.musicplayer.domain.model.Album
 import com.lorypants.musicplayer.domain.model.AlbumSortField
 import com.lorypants.musicplayer.domain.model.Artist
 import com.lorypants.musicplayer.domain.model.ArtistSortField
-import com.lorypants.musicplayer.domain.model.PlaybackState
 import com.lorypants.musicplayer.domain.model.Playlist
 import com.lorypants.musicplayer.domain.model.PlaylistSortField
 import com.lorypants.musicplayer.domain.model.SortConfig
@@ -40,7 +39,6 @@ data class LibraryUiState(
     val artistTracks: List<Track> = emptyList(),
     val selectedPlaylist: Playlist? = null,
     val playlistTracks: List<Track> = emptyList(),
-    val playbackState: PlaybackState = PlaybackState(),
     val hasLoadedCatalog: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null

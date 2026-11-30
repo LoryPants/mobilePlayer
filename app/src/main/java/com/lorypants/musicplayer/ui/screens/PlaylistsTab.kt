@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -189,7 +190,11 @@ fun PlaylistsTab(
                         .fillMaxSize()
                         .padding(paddingValues)
                 ) {
-                    items(playlists, key = { it.id.value }) { playlist ->
+                    items(
+                        items = playlists,
+                        key = { it.id.value },
+                        contentType = { "playlist" }
+                    ) { playlist ->
                         val coverUri = remember(playlist.customArtworkUri, playlist.trackIds, allTracks) {
                             getPlaylistCoverUri(playlist, allTracks)
                         }
@@ -212,38 +217,33 @@ fun PlaylistListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ArtworkImage(
-                artworkUri = artworkUri,
-                size = 54.dp,
-                contentDescription = playlist.name
+        ArtworkImage(
+            artworkUri = artworkUri,
+            size = 54.dp,
+            contentDescription = playlist.name
+        )
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${playlist.trackIds.size} brani",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "${playlist.trackIds.size} brani",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -554,59 +554,65 @@ fun PlaylistDetailView(
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(tracks, key = { it.id.value }) { track ->
-                    Surface(
+                items(
+                    items = tracks,
+                    key = { it.id.value },
+                    contentType = { "track" }
+                ) { track ->
+                    val isPlaying = track.id == currentPlayingTrackId
+                    val subtitle = remember(track.artistName, track.albumTitle, track.durationMs) {
+                        listOfNotNull(
+                            track.artistName.takeIf { it.isNotBlank() && !it.equals("Artista sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
+                            track.albumTitle.takeIf { it.isNotBlank() && !it.equals("Album sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
+                            formatDurationMs(track.durationMs)
+                        ).joinToString(" • ")
+                    }
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onTrackClick(track) },
-                        color = if (track.id == currentPlayingTrackId) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                        } else {
-                            Color.Transparent
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ArtworkImage(
-                                artworkUri = track.artworkUri,
-                                size = 46.dp,
-                                isHighlighted = track.id == currentPlayingTrackId,
-                                contentDescription = track.title
+                            .background(
+                                if (isPlaying) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                } else {
+                                    Color.Transparent
+                                }
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = track.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val subtitle = listOfNotNull(
-                                    track.artistName.takeIf { it.isNotBlank() && !it.equals("Artista sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
-                                    track.albumTitle.takeIf { it.isNotBlank() && !it.equals("Album sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
-                                    formatDurationMs(track.durationMs)
-                                ).joinToString(" • ")
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            .clickable { onTrackClick(track) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ArtworkImage(
+                            artworkUri = track.artworkUri,
+                            size = 46.dp,
+                            isHighlighted = isPlaying,
+                            contentDescription = track.title
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box {
+                            var showTrackMenu by remember { mutableStateOf(false) }
+                            IconButton(onClick = { showTrackMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "Opzioni brano",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Box {
-                                var showTrackMenu by remember { mutableStateOf(false) }
-                                IconButton(onClick = { showTrackMenu = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = "Opzioni brano",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            if (showTrackMenu) {
                                 DropdownMenu(
                                     expanded = showTrackMenu,
                                     onDismissRequest = { showTrackMenu = false }

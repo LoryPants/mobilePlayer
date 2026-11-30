@@ -1,5 +1,6 @@
 package com.lorypants.musicplayer.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,13 @@ fun formatDurationMs(durationMs: Long): String {
     val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
-    return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    return buildString(5) {
+        if (minutes < 10) append('0')
+        append(minutes)
+        append(':')
+        if (seconds < 10) append('0')
+        append(seconds)
+    }
 }
 
 @Composable
@@ -115,7 +122,11 @@ fun TracksTab(
         LazyColumn(
             modifier = modifier.fillMaxSize()
         ) {
-            items(tracks, key = { it.id.value }) { track ->
+            items(
+                items = tracks,
+                key = { it.id.value },
+                contentType = { "track" }
+            ) { track ->
                 TrackListItem(
                     track = track,
                     playlists = playlists,
@@ -145,22 +156,20 @@ fun TrackListItem(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    Surface(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = if (isPlaying) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-        } else {
-            Color.Transparent
-        }
+            .background(
+                if (isPlaying) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                } else {
+                    Color.Transparent
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
             com.lorypants.musicplayer.ui.components.ArtworkImage(
                 artworkUri = track.artworkUri,
                 size = 48.dp,
@@ -180,12 +189,14 @@ fun TrackListItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val subtitle = listOfNotNull(
-                    track.artistName.takeIf { it.isNotBlank() && !it.equals("Artista sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
-                    track.albumTitle.takeIf { it.isNotBlank() && !it.equals("Album sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
-                    track.year?.takeIf { it.isNotBlank() },
-                    formatDurationMs(track.durationMs)
-                ).joinToString(" • ")
+                val subtitle = remember(track.artistName, track.albumTitle, track.year, track.durationMs) {
+                    listOfNotNull(
+                        track.artistName.takeIf { it.isNotBlank() && !it.equals("Artista sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
+                        track.albumTitle.takeIf { it.isNotBlank() && !it.equals("Album sconosciuto", ignoreCase = true) && !it.equals("<unknown>", ignoreCase = true) },
+                        track.year?.takeIf { it.isNotBlank() },
+                        formatDurationMs(track.durationMs)
+                    ).joinToString(" • ")
+                }
 
                 Text(
                     text = subtitle,
@@ -212,55 +223,56 @@ fun TrackListItem(
                     )
                 }
 
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Aggiungi alla coda") },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
-                        },
-                        onClick = {
-                            onAddToQueue()
-                            showMenu = false
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Riproduci dopo") },
-                        leadingIcon = {
-                            Icon(Icons.Default.QueuePlayNext, contentDescription = null)
-                        },
-                        onClick = {
-                            onPlayNext()
-                            showMenu = false
-                        }
-                    )
-                    HorizontalDivider()
-                    if (playlists.isEmpty()) {
+                if (showMenu) {
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false }
+                    ) {
                         DropdownMenuItem(
-                            text = { Text("Nessuna playlist disponibile") },
-                            onClick = { showMenu = false },
-                            enabled = false
+                            text = { Text("Aggiungi alla coda") },
+                            leadingIcon = {
+                                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
+                            },
+                            onClick = {
+                                onAddToQueue()
+                                showMenu = false
+                            }
                         )
-                    } else {
-                        Text(
-                            text = "Aggiungi a playlist:",
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        DropdownMenuItem(
+                            text = { Text("Riproduci dopo") },
+                            leadingIcon = {
+                                Icon(Icons.Default.QueuePlayNext, contentDescription = null)
+                            },
+                            onClick = {
+                                onPlayNext()
+                                showMenu = false
+                            }
                         )
-                        playlists.forEach { playlist ->
+                        HorizontalDivider()
+                        if (playlists.isEmpty()) {
                             DropdownMenuItem(
-                                text = { Text(playlist.name) },
-                                onClick = {
-                                    onAddToPlaylist(playlist.id)
-                                    showMenu = false
-                                }
+                                text = { Text("Nessuna playlist disponibile") },
+                                onClick = { showMenu = false },
+                                enabled = false
                             )
+                        } else {
+                            Text(
+                                text = "Aggiungi a playlist:",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                            playlists.forEach { playlist ->
+                                DropdownMenuItem(
+                                    text = { Text(playlist.name) },
+                                    onClick = {
+                                        onAddToPlaylist(playlist.id)
+                                        showMenu = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
-}

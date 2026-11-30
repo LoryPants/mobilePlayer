@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +92,11 @@ fun AlbumsTab(
             }
         } else {
             LazyColumn(modifier = modifier.fillMaxSize()) {
-                items(albums, key = { it.id.value }) { album ->
+                items(
+                    items = albums,
+                    key = { it.id.value },
+                    contentType = { "album" }
+                ) { album ->
                     AlbumListItem(
                         album = album,
                         onClick = { onAlbumClick(album) }
@@ -108,47 +113,44 @@ fun AlbumListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    val subtitle = remember(album.artistName, album.year, album.trackCount) {
+        listOfNotNull(
+            album.artistName.takeIf { it.isNotBlank() },
+            album.year?.takeIf { it.isNotBlank() },
+            "${album.trackCount} brani"
+        ).joinToString(" • ")
+    }
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ArtworkImage(
-                artworkUri = album.artworkUri,
-                size = 52.dp,
-                fallbackIcon = Icons.Default.Album,
-                contentDescription = album.title
+        ArtworkImage(
+            artworkUri = album.artworkUri,
+            size = 52.dp,
+            fallbackIcon = Icons.Default.Album,
+            contentDescription = album.title
+        )
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = album.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = album.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val subtitle = listOfNotNull(
-                    album.artistName.takeIf { it.isNotBlank() },
-                    album.year?.takeIf { it.isNotBlank() },
-                    "${album.trackCount} brani"
-                ).joinToString(" • ")
-
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -239,7 +241,11 @@ fun AlbumDetailView(
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(tracks, key = { it.id.value }) { track ->
+            items(
+                items = tracks,
+                key = { it.id.value },
+                contentType = { "track" }
+            ) { track ->
                 TrackListItem(
                     track = track,
                     playlists = playlists,

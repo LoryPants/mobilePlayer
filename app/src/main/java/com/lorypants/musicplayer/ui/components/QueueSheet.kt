@@ -1,5 +1,6 @@
 package com.lorypants.musicplayer.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -218,7 +219,8 @@ fun QueueContent(
             ) {
                 itemsIndexed(
                     items = localQueue,
-                    key = { _, item -> item.id }
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> "queue_item" }
                 ) { index, item ->
                     val isDragged = draggedItemId == item.id
                     val isCurrent = item.id == playbackState.currentQueueItemId
@@ -337,7 +339,18 @@ private fun QueueTrackRow(
         else -> Color.Transparent
     }
 
-    Surface(
+    val subtitle = remember(track.artistName, track.durationMs) {
+        listOfNotNull(
+            track.artistName.takeIf {
+                it.isNotBlank() &&
+                    !it.equals("Artista sconosciuto", ignoreCase = true) &&
+                    !it.equals("<unknown>", ignoreCase = true)
+            },
+            formatDurationMs(track.durationMs)
+        ).joinToString(" • ")
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .zIndex(if (isDragged) 1f else 0f)
@@ -345,30 +358,27 @@ private fun QueueTrackRow(
                 translationY = dragOffsetY
                 shadowElevation = if (isDragged) 8.dp.toPx() else 0f
             }
-            .clickable(onClick = onRowClick),
-        color = backgroundColor
+            .background(backgroundColor)
+            .clickable(onClick = onRowClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box {
-                Box(
-                    modifier = dragHandleModifier
-                        .size(32.dp)
-                        .clickable { showMoveMenu = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DragHandle,
-                        contentDescription = "Riordina",
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                }
+        Box {
+            Box(
+                modifier = dragHandleModifier
+                    .size(32.dp)
+                    .clickable { showMoveMenu = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DragHandle,
+                    contentDescription = "Riordina",
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+            }
 
+            if (showMoveMenu) {
                 DropdownMenu(
                     expanded = showMoveMenu,
                     onDismissRequest = { showMoveMenu = false }
@@ -397,69 +407,60 @@ private fun QueueTrackRow(
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(4.dp))
 
-            ArtworkImage(
-                artworkUri = track.artworkUri,
-                size = 40.dp,
-                isHighlighted = isCurrent,
-                contentDescription = track.title
-            )
+        ArtworkImage(
+            artworkUri = track.artworkUri,
+            size = 40.dp,
+            isHighlighted = isCurrent,
+            contentDescription = track.title
+        )
 
-            Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isCurrent) {
-                        Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = "In riproduzione",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .padding(end = 4.dp)
-                        )
-                    }
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isCurrent) {
+                    Icon(
+                        imageVector = Icons.Default.GraphicEq,
+                        contentDescription = "In riproduzione",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .padding(end = 4.dp)
                     )
                 }
-
-                val subtitle = listOfNotNull(
-                    track.artistName.takeIf {
-                        it.isNotBlank() &&
-                            !it.equals("Artista sconosciuto", ignoreCase = true) &&
-                            !it.equals("<unknown>", ignoreCase = true)
-                    },
-                    formatDurationMs(track.durationMs)
-                ).joinToString(" • ")
-
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = track.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Rimuovi dalla coda",
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Rimuovi dalla coda",
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
         }
     }
 }

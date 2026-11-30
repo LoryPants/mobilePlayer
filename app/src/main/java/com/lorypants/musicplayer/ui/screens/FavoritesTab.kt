@@ -99,7 +99,11 @@ fun FavoritesTab(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                items(favoriteTracks, key = { it.id.value }) { track ->
+                items(
+                    items = favoriteTracks,
+                    key = { it.id.value },
+                    contentType = { "track" }
+                ) { track ->
                     TrackListItem(
                         track = track,
                         playlists = playlists,
