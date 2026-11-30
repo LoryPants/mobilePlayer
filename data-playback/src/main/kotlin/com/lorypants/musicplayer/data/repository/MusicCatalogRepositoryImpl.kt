@@ -8,6 +8,7 @@ import com.lorypants.musicplayer.data.mapper.toDomain
 import com.lorypants.musicplayer.data.mapper.toEntity
 import com.lorypants.musicplayer.data.mapper.toRawScannedTrack
 import com.lorypants.musicplayer.domain.model.Album
+import com.lorypants.musicplayer.domain.model.AlbumAggregator
 import com.lorypants.musicplayer.domain.model.AlbumId
 import com.lorypants.musicplayer.domain.model.Artist
 import com.lorypants.musicplayer.domain.model.ArtistId
@@ -57,20 +58,7 @@ class MusicCatalogRepositoryImpl(
     }
 
     override fun observeAlbums(): Flow<List<Album>> = observeTracks().map { tracks ->
-        tracks.groupBy { it.albumId }
-            .map { (albumId, albumTracks) ->
-                val firstWithArtwork = albumTracks.firstOrNull { !it.artworkUri.isNullOrBlank() }
-                Album(
-                    id = albumId,
-                    title = albumTracks.first().albumTitle,
-                    artistName = albumTracks.first().artistName,
-                    trackCount = albumTracks.size,
-                    artworkUri = firstWithArtwork?.artworkUri,
-                    year = albumTracks.mapNotNull { it.year }.firstOrNull()
-                )
-            }
-            .filterNot { isUnknownAlbum(it.title) }
-            .sortedBy { it.title.lowercase() }
+        AlbumAggregator.aggregateAlbums(tracks)
     }
 
     private fun chooseBetterArtistName(current: String, candidate: String): String {

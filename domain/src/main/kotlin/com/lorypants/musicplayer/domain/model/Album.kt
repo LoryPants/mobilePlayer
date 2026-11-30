@@ -6,5 +6,6 @@ data class Album(
     val artistName: String,
     val trackCount: Int,
     val artworkUri: String? = null,
-    val year: String? = null
+    val year: String? = null,
+    val artistNames: List<String> = emptyList()
 )

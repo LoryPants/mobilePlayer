@@ -147,7 +147,9 @@ class LocalMp3Scanner(
             // Remove "VEVO" if attached or separated: e.g. "CoezVEVO", "Coez VEVO"
             name = name.replace(Regex("""(?i)[_\s-]*vevo$"""), "").trim()
 
-            return name.trim().trim('"', '\'', '(', ')', '[', ']', '-', '_', ':', ',', ';', '/', '\\')
+            return name.trim()
+                .trim('"', '\'', '(', ')', '[', ']', '-', '_', ':', ',', ';', '/', '\\')
+                .replace(Regex("""\s+"""), " ")
         }
 
         fun formatArtistName(name: String): String {
@@ -190,7 +192,7 @@ class LocalMp3Scanner(
             }
 
             // 2. Split artists and producers on collaboration delimiters
-            val splitRegex = Regex("""(?i)\s+(?:feat\.?|ft\.?|featuring|with|vs\.?|x)\s+|\s+[-–—]\s+|[,;&/\\|+]+""")
+            val splitRegex = Regex("""(?i)\s+(?:feat\.?|ft\.?|featuring|with|vs\.?|x)\s+|\s+[-–—]\s+|[,，、;&/\\|+]+""")
             if (artistWithoutProd.isNotBlank()) {
                 val splitParts = artistWithoutProd.split(splitRegex)
                     .map { it.trim() }

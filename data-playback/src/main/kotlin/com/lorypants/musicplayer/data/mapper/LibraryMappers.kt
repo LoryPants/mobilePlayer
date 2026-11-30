@@ -3,6 +3,7 @@ package com.lorypants.musicplayer.data.mapper
 import com.lorypants.musicplayer.data.local.db.CachedTrackEntity
 import com.lorypants.musicplayer.data.local.db.PlaylistEntity
 import com.lorypants.musicplayer.data.local.scanner.RawScannedTrack
+import com.lorypants.musicplayer.domain.model.AlbumAggregator
 import com.lorypants.musicplayer.domain.model.AlbumId
 import com.lorypants.musicplayer.domain.model.ArtistId
 import com.lorypants.musicplayer.domain.model.Playlist
@@ -61,7 +62,7 @@ fun RawScannedTrack.toDomain(isFavorite: Boolean = false): Track {
     }
 
     val primaryArtistKey = allArtistIds.firstOrNull()?.value ?: artistName.trim().lowercase()
-    val albumKey = "${albumTitle.trim().lowercase()}_$primaryArtistKey"
+    val albumKey = AlbumAggregator.normalizeAlbumKey(albumTitle)
 
     return Track(
         id = TrackId(id),
