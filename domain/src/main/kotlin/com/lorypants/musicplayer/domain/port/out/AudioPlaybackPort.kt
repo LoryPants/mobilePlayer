@@ -3,10 +3,12 @@ package com.lorypants.musicplayer.domain.port.out
 import com.lorypants.musicplayer.domain.model.PlaybackState
 import com.lorypants.musicplayer.domain.model.RepeatMode
 import com.lorypants.musicplayer.domain.model.Track
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface AudioPlaybackPort {
     val playbackState: StateFlow<PlaybackState>
+    val catalogDesyncEvents: SharedFlow<Unit>
     fun playQueue(
         tracks: List<Track>,
         startIndex: Int = 0,
@@ -20,6 +22,7 @@ interface AudioPlaybackPort {
     fun moveQueueItem(fromIndex: Int, toIndex: Int): Result<Unit>
     fun clearQueue(): Result<Unit>
     fun restoreQueue(availableTracks: List<Track>): Result<Unit>
+    fun syncQueueWithCatalog(availableTracks: List<Track>): Result<Unit>
     fun playOrTogglePause(): Result<Unit>
     fun pause(): Result<Unit>
     fun seekTo(positionMs: Long): Result<Unit>

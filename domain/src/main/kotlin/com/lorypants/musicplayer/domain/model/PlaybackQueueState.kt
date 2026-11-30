@@ -3,6 +3,15 @@ package com.lorypants.musicplayer.domain.model
 import java.util.UUID
 import kotlin.random.Random
 
+data class QueueReconcileResult(
+    val state: PlaybackQueueState,
+    val removedIndices: List<Int>,
+    val metadataChanged: Boolean
+) {
+    val hasChanges: Boolean
+        get() = removedIndices.isNotEmpty() || metadataChanged
+}
+
 /**
  * Immutable representation of the active playback queue and current item index,
  * providing deterministic operations for replacing, shuffling, appending, inserting next,
@@ -199,6 +208,62 @@ data class PlaybackQueueState(
     }
 
     fun clear(): PlaybackQueueState = PlaybackQueueState()
+
+    fun reconcileWithCatalog(availableTracks: List<Track>): QueueReconcileResult {
+        if (items.isEmpty()) {
+            return QueueReconcileResult(
+                state = this,
+                removedIndices = emptyList(),
+                metadataChanged = false
+            )
+        }
+
+        val tracksById = availableTracks.associateBy { it.id.value }
+        val updatedItems = mutableListOf<QueueItem>()
+        val removedIndices = mutableListOf<Int>()
+        var adjustedCurrentIndex = currentIndex
+        var metadataChanged = false
+
+        items.forEachIndexed { index, item ->
+            val freshTrack = tracksById[item.track.id.value]
+            if (freshTrack == null) {
+                removedIndices.add(index)
+                if (index < currentIndex) {
+                    adjustedCurrentIndex -= 1
+                }
+            } else {
+                if (freshTrack != item.track) {
+                    metadataChanged = true
+                }
+                updatedItems.add(item.copy(track = freshTrack))
+            }
+        }
+
+        if (updatedItems.isEmpty()) {
+            return QueueReconcileResult(
+                state = PlaybackQueueState(),
+                removedIndices = removedIndices,
+                metadataChanged = metadataChanged
+            )
+        }
+
+        val resolvedIndex = adjustedCurrentIndex.coerceIn(0, updatedItems.lastIndex)
+        val survivingIds = updatedItems.map { it.id }.toSet()
+        val updatedOriginalIds = originalOrderIds
+            ?.filter { survivingIds.contains(it) }
+            ?.takeIf { it.isNotEmpty() }
+
+        val updatedState = copy(
+            items = updatedItems,
+            currentIndex = resolvedIndex,
+            originalOrderIds = updatedOriginalIds
+        )
+        return QueueReconcileResult(
+            state = updatedState,
+            removedIndices = removedIndices,
+            metadataChanged = metadataChanged
+        )
+    }
 
     fun toSnapshot(
         positionMs: Long,

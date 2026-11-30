@@ -7,7 +7,9 @@ import com.lorypants.musicplayer.domain.model.RepeatMode
 import com.lorypants.musicplayer.domain.model.Track
 import com.lorypants.musicplayer.domain.model.TrackId
 import com.lorypants.musicplayer.domain.port.out.AudioPlaybackPort
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,6 +19,7 @@ class ManageQueueUseCaseImplTest {
 
     private class FakeAudioPlaybackPort : AudioPlaybackPort {
         override val playbackState: StateFlow<PlaybackState> = MutableStateFlow(PlaybackState())
+        override val catalogDesyncEvents: SharedFlow<Unit> = MutableSharedFlow()
 
         val calls = mutableListOf<String>()
         var lastTracks: List<Track> = emptyList()
@@ -81,6 +84,7 @@ class ManageQueueUseCaseImplTest {
         }
 
         override fun restoreQueue(availableTracks: List<Track>): Result<Unit> = Result.success(Unit)
+        override fun syncQueueWithCatalog(availableTracks: List<Track>): Result<Unit> = Result.success(Unit)
 
         override fun playOrTogglePause(): Result<Unit> = Result.success(Unit)
         override fun pause(): Result<Unit> = Result.success(Unit)

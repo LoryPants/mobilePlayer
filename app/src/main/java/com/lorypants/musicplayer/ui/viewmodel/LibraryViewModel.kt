@@ -58,6 +58,11 @@ class LibraryViewModel(
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
     private var hasAttemptedQueueRestore = false
+    private var lastAutoResyncMs = 0L
+
+    companion object {
+        private const val AUTO_RESYNC_COOLDOWN_MS = 5_000L
+    }
 
     init {
         observeCatalog()
@@ -86,9 +91,13 @@ class LibraryViewModel(
                         } ?: current.playlistTracks
                     )
                 }
-                if (!hasAttemptedQueueRestore && tracks.isNotEmpty()) {
-                    hasAttemptedQueueRestore = true
-                    audioPlaybackPort.restoreQueue(tracks)
+                if (!hasAttemptedQueueRestore) {
+                    if (tracks.isNotEmpty()) {
+                        hasAttemptedQueueRestore = true
+                        audioPlaybackPort.restoreQueue(tracks)
+                    }
+                } else {
+                    audioPlaybackPort.syncQueueWithCatalog(tracks)
                 }
             }
         }
@@ -157,6 +166,16 @@ class LibraryViewModel(
                 }
             }
         }
+
+        viewModelScope.launch {
+            audioPlaybackPort.catalogDesyncEvents.collect {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastAutoResyncMs >= AUTO_RESYNC_COOLDOWN_MS) {
+                    lastAutoResyncMs = now
+                    refreshLibrary(forceMetadataRefresh = true, showLoadingIndicator = false)
+                }
+            }
+        }
     }
 
     private fun resolvePlaylistTracks(playlist: Playlist, allTracks: List<Track>): List<Track> {
@@ -189,17 +208,22 @@ class LibraryViewModel(
     fun ensureLibraryLoaded() {
         viewModelScope.launch {
             if (!musicCatalogPort.hasCachedTracks()) {
-                refreshLibrary()
+                refreshLibrary(forceMetadataRefresh = true, showLoadingIndicator = true)
+            } else {
+                musicCatalogPort.syncIfFolderChanged()
             }
         }
     }
 
-    fun refreshLibrary() {
+    fun refreshLibrary(
+        forceMetadataRefresh: Boolean = true,
+        showLoadingIndicator: Boolean = true
+    ) {
         viewModelScope.launch {
-            if (_uiState.value.tracks.isEmpty()) {
+            if (showLoadingIndicator && _uiState.value.tracks.isEmpty()) {
                 _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             }
-            val result = musicCatalogPort.refreshLocalLibrary()
+            val result = musicCatalogPort.refreshLocalLibrary(forceMetadataRefresh = forceMetadataRefresh)
             _uiState.update {
                 it.copy(
                     isLoading = false,

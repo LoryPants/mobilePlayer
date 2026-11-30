@@ -1,9 +1,11 @@
 package com.lorypants.musicplayer.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -358,5 +360,46 @@ class PlaybackQueueStateTest {
         assertEquals(emptyList<QueueItem>(), restoredEmpty.items)
         assertEquals(-1, restoredEmpty.currentIndex)
         assertNull(restoredEmpty.originalOrderIds)
+    }
+
+    @Test
+    fun `reconcileWithCatalog updates metadata, drops deleted tracks, and detects no-op`() {
+        val gen = sequentialIds()
+        val t1 = track("1", title = "Old Title 1")
+        val t2 = track("2", title = "Title 2")
+        val t3 = track("3", title = "Title 3")
+        val state = PlaybackQueueState()
+            .replaceWithShuffled(listOf(t1, t2, t3), startIndex = 1, random = Random(5), idGenerator = gen)
+
+        // Exact same tracks -> no changes
+        val noOp = state.reconcileWithCatalog(listOf(t1, t2, t3))
+        assertFalse(noOp.hasChanges)
+        assertEquals(emptyList<Int>(), noOp.removedIndices)
+        assertFalse(noOp.metadataChanged)
+
+        // Updated metadata for t1 + deleted t3
+        val updatedT1 = t1.copy(title = "New Title 1")
+        val t3Idx = state.items.indexOfFirst { it.track.id == TrackId("3") }
+        val reconciled = state.reconcileWithCatalog(listOf(updatedT1, t2))
+
+        assertTrue(reconciled.hasChanges)
+        assertTrue(reconciled.metadataChanged)
+        assertEquals(listOf(t3Idx), reconciled.removedIndices)
+        assertEquals(2, reconciled.state.items.size)
+        assertEquals(
+            "New Title 1",
+            reconciled.state.items.first { it.track.id == TrackId("1") }.track.title
+        )
+        assertEquals(
+            state.items.filter { it.track.id != TrackId("3") }.map { it.id }.toSet(),
+            reconciled.state.originalOrderIds?.toSet()
+        )
+
+        // Empty catalog (e.g., folder switched with no matching tracks) -> empties queue
+        val emptied = state.reconcileWithCatalog(emptyList())
+        assertTrue(emptied.hasChanges)
+        assertEquals(listOf(0, 1, 2), emptied.removedIndices)
+        assertEquals(emptyList<QueueItem>(), emptied.state.items)
+        assertEquals(-1, emptied.state.currentIndex)
     }
 }

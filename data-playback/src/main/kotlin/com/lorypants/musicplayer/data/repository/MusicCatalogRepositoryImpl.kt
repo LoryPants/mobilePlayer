@@ -145,17 +145,39 @@ class MusicCatalogRepositoryImpl(
     override suspend fun setSelectedFolder(folderUri: String?): Result<Unit> = runCatching {
         folderPreferences.setSelectedFolderUri(folderUri)
         selectedFolderFlow.value = folderUri
-        refreshLocalLibrary().getOrThrow()
+        refreshLocalLibrary(forceMetadataRefresh = true).getOrThrow()
     }
 
-    override suspend fun refreshLocalLibrary(): Result<Unit> = runCatching {
+    override suspend fun refreshLocalLibrary(forceMetadataRefresh: Boolean): Result<Unit> = runCatching {
         val folderUriStr = folderPreferences.getSelectedFolderUri()
-        val cachedMap = libraryDao.getAllCachedTracks().associateBy({ it.id }, { it.toRawScannedTrack() })
+        val cachedMap = if (forceMetadataRefresh) {
+            emptyMap()
+        } else {
+            libraryDao.getAllCachedTracks().associateBy({ it.id }, { it.toRawScannedTrack() })
+        }
         val scanned = if (!folderUriStr.isNullOrBlank()) {
             scanner.scanFolder(Uri.parse(folderUriStr), cachedMap)
         } else {
             scanner.scanMp3Files(cachedMap)
         }
         libraryDao.updateCachedTracks(scanned.map { it.toEntity() })
+        scanner.pruneUnusedCoverArt(scanned.mapNotNull { it.artworkUri }.toSet())
+    }
+
+    override suspend fun syncIfFolderChanged(): Result<Boolean> = runCatching {
+        val folderUriStr = folderPreferences.getSelectedFolderUri()
+        val cachedIds = libraryDao.getAllCachedTracks().map { it.id }.toSet()
+        val actualIds = if (!folderUriStr.isNullOrBlank()) {
+            scanner.listFolderMp3Ids(Uri.parse(folderUriStr))
+        } else {
+            scanner.listMediaStoreMp3Ids()
+        } ?: return@runCatching false
+
+        if (actualIds != cachedIds) {
+            refreshLocalLibrary(forceMetadataRefresh = false).getOrThrow()
+            true
+        } else {
+            false
+        }
     }
 }

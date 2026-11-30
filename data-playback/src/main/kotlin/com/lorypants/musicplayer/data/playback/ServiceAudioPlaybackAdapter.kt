@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
@@ -22,8 +23,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -43,6 +47,9 @@ class ServiceAudioPlaybackAdapter(
         )
     )
     override val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
+
+    private val _catalogDesyncEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val catalogDesyncEvents: SharedFlow<Unit> = _catalogDesyncEvents.asSharedFlow()
 
     private var controller: MediaController? = null
     private var queueState = PlaybackQueueState()
@@ -95,6 +102,23 @@ class ServiceAudioPlaybackAdapter(
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             if (shuffleModeEnabled) {
                 controller?.shuffleModeEnabled = false
+            }
+            updatePlaybackState()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            syncCurrentIndexFromController()
+            val failingIdx = queueState.currentIndex
+            val failingTrack = queueState.items.getOrNull(failingIdx)?.track
+            val isIoOrSourceError = error.errorCode in 2000..2999
+            val isUnreadable = failingTrack != null && !isSourceReadable(failingTrack.sourceRef)
+
+            if (isIoOrSourceError || isUnreadable) {
+                _catalogDesyncEvents.tryEmit(Unit)
+                if (failingIdx in queueState.items.indices) {
+                    removeFromQueue(failingIdx)
+                    return
+                }
             }
             updatePlaybackState()
         }
@@ -166,6 +190,13 @@ class ServiceAudioPlaybackAdapter(
                     .build()
             )
             .build()
+    }
+
+    private fun isSourceReadable(sourceRef: String): Boolean {
+        return runCatching {
+            context.contentResolver.openAssetFileDescriptor(Uri.parse(sourceRef), "r")?.use { true }
+                ?: false
+        }.getOrDefault(false)
     }
 
     private fun syncCurrentIndexFromController() {
@@ -275,6 +306,11 @@ class ServiceAudioPlaybackAdapter(
         pendingPlayWhenReady = true
         pendingPositionMs = 0L
 
+        val selectedTrack = queueState.currentItem?.track
+        if (selectedTrack != null && !isSourceReadable(selectedTrack.sourceRef)) {
+            _catalogDesyncEvents.tryEmit(Unit)
+        }
+
         val ctrl = controller
         val mediaItems = queueState.items.map { it.toMediaItem() }
         if (ctrl != null) {
@@ -350,6 +386,10 @@ class ServiceAudioPlaybackAdapter(
         lastKnownIndex = index
         pendingPlayWhenReady = true
         pendingPositionMs = 0L
+        val targetTrack = queueState.items.getOrNull(index)?.track
+        if (targetTrack != null && !isSourceReadable(targetTrack.sourceRef)) {
+            _catalogDesyncEvents.tryEmit(Unit)
+        }
         controller?.let { ctrl ->
             ctrl.seekTo(index, 0L)
             if (ctrl.playbackState == Player.STATE_IDLE || ctrl.playbackState == Player.STATE_ENDED) {
@@ -435,6 +475,36 @@ class ServiceAudioPlaybackAdapter(
             )
             ctrl.prepare()
         }
+        updatePlaybackState()
+    }
+
+    override fun syncQueueWithCatalog(availableTracks: List<Track>): Result<Unit> = runCatching {
+        if (queueState.items.isEmpty()) return@runCatching
+        syncCurrentIndexFromController()
+        val result = queueState.reconcileWithCatalog(availableTracks)
+        if (!result.hasChanges) return@runCatching
+
+        val ctrl = controller
+        if (result.state.items.isEmpty()) {
+            pendingPlayWhenReady = false
+            pendingPositionMs = 0L
+            ctrl?.stop()
+            ctrl?.clearMediaItems()
+        } else if (ctrl != null) {
+            result.removedIndices.sortedDescending().forEach { idx ->
+                if (idx in 0 until ctrl.mediaItemCount) {
+                    ctrl.removeMediaItem(idx)
+                }
+            }
+        }
+
+        queueState = result.state
+        lastKnownIndex = queueState.currentIndex
+        if (result.state.items.isEmpty()) {
+            pendingPlayWhenReady = false
+            pendingPositionMs = 0L
+        }
+        persistQueueState()
         updatePlaybackState()
     }
 

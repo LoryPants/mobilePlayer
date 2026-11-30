@@ -43,6 +43,94 @@ class LocalMp3Scanner(
         }
     }
 
+    private fun isCachedArtworkValid(artworkUri: String?): Boolean {
+        if (artworkUri.isNullOrBlank()) return true
+        val uri = runCatching { Uri.parse(artworkUri) }.getOrNull() ?: return false
+        if (uri.scheme != "file") return true
+        val path = uri.path ?: return false
+        val file = File(path)
+        return file.exists() && file.length() > 0L
+    }
+
+    suspend fun pruneUnusedCoverArt(activeArtworkUris: Set<String>) = withContext(Dispatchers.IO) {
+        val artDirPath = runCatching { artDir.canonicalPath }.getOrElse { artDir.absolutePath }
+        val activeFileNames = activeArtworkUris.mapNotNull { uriStr ->
+            val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return@mapNotNull null
+            if (uri.scheme != "file") return@mapNotNull null
+            val file = uri.path?.let { File(it) } ?: return@mapNotNull null
+            val parentPath = runCatching { file.parentFile?.canonicalPath }.getOrNull()
+            if (parentPath == artDirPath) file.name else null
+        }.toSet()
+
+        artDir.listFiles()?.forEach { file ->
+            if (file.isFile && !activeFileNames.contains(file.name)) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    suspend fun listFolderMp3Ids(treeUri: Uri): Set<String>? = withContext(Dispatchers.IO) {
+        val rootDoc = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull()
+            ?: return@withContext null
+        if (!rootDoc.exists()) return@withContext null
+
+        val ids = mutableSetOf<String>()
+        val queue = ArrayDeque<DocumentFile>()
+        queue.add(rootDoc)
+        try {
+            while (queue.isNotEmpty()) {
+                val dir = queue.removeFirst()
+                val files = dir.listFiles()
+                for (file in files) {
+                    if (file.isDirectory) {
+                        queue.add(file)
+                    } else {
+                        val fileName = file.name ?: ""
+                        val mimeType = file.type ?: ""
+                        val isMp3 = fileName.endsWith(".mp3", ignoreCase = true) ||
+                            mimeType.equals("audio/mpeg", ignoreCase = true) ||
+                            mimeType.equals("audio/mp3", ignoreCase = true)
+                        if (isMp3) {
+                            ids.add(file.uri.toString())
+                        }
+                    }
+                }
+            }
+            ids
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun listMediaStoreMp3Ids(): Set<String>? = withContext(Dispatchers.IO) {
+        val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(MediaStore.Audio.Media._ID)
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND (" +
+            "${MediaStore.Audio.Media.MIME_TYPE} = ? OR " +
+            "${MediaStore.Audio.Media.MIME_TYPE} = ? OR " +
+            "${MediaStore.Audio.Media.DATA} LIKE '%.mp3')"
+        val selectionArgs = arrayOf("audio/mpeg", "audio/mp3")
+
+        try {
+            context.contentResolver.query(
+                uri,
+                projection,
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val ids = mutableSetOf<String>()
+                while (cursor.moveToNext()) {
+                    ids.add(cursor.getLong(idCol).toString())
+                }
+                ids
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     companion object {
         fun cleanSingleArtist(raw: String): String {
             var name = raw.trim().trim('"', '\'', '(', ')', '[', ']', '-', '_', ':', ',', ';', '/', '\\')
@@ -193,7 +281,10 @@ class LocalMp3Scanner(
                             val fileUri = file.uri
                             val uriStr = fileUri.toString()
                             val existing = cachedTracks[uriStr]
-                            if (existing != null && existing.durationMs > 0L) {
+                            if (existing != null &&
+                                existing.durationMs > 0L &&
+                                isCachedArtworkValid(existing.artworkUri)
+                            ) {
                                 tracks.add(existing)
                                 continue
                             }
@@ -333,8 +424,11 @@ class LocalMp3Scanner(
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
-                    val existing = cachedTracks[contentUri]
-                    if (existing != null && existing.durationMs > 0L) {
+                    val existing = cachedTracks[id.toString()] ?: cachedTracks[contentUri]
+                    if (existing != null &&
+                        existing.durationMs > 0L &&
+                        isCachedArtworkValid(existing.artworkUri)
+                    ) {
                         tracks.add(existing)
                         continue
                     }

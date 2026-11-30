@@ -16,5 +16,6 @@ interface MusicCatalogPort {
     fun observeSelectedFolder(): Flow<String?>
     suspend fun hasCachedTracks(): Boolean
     suspend fun setSelectedFolder(folderUri: String?): Result<Unit>
-    suspend fun refreshLocalLibrary(): Result<Unit>
+    suspend fun refreshLocalLibrary(forceMetadataRefresh: Boolean = false): Result<Unit>
+    suspend fun syncIfFolderChanged(): Result<Boolean>
 }
