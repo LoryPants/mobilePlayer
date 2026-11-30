@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -328,6 +329,18 @@ fun LibraryRootScreen(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false }
                             ) {
+                                if (uiState.currentTab == LibraryTab.TRACKS && sortedTracks.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("Riproduci in ordine casuale") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Shuffle, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.shufflePlay(sortedTracks)
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Scegli cartella") },
                                     leadingIcon = {
@@ -438,6 +451,9 @@ fun LibraryRootScreen(
                     onPlayAllClick = { tracks ->
                         if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
                     },
+                    onShufflePlayClick = { tracks ->
+                        if (tracks.isNotEmpty()) viewModel.shufflePlay(tracks)
+                    },
                     onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onAddToPlaylist = { playlistId, trackId ->
                         viewModel.addTrackToPlaylist(playlistId, trackId)
@@ -471,6 +487,9 @@ fun LibraryRootScreen(
                     onPlayAllClick = { tracks ->
                         if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
                     },
+                    onShufflePlayClick = { tracks ->
+                        if (tracks.isNotEmpty()) viewModel.shufflePlay(tracks)
+                    },
                     onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onAddToPlaylist = { playlistId, trackId ->
                         viewModel.addTrackToPlaylist(playlistId, trackId)
@@ -498,6 +517,9 @@ fun LibraryRootScreen(
                     onTrackClick = { track -> viewModel.playTrack(sortedFavoriteTracks, track) },
                     onPlayAllClick = { tracks ->
                         if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
+                    },
+                    onShufflePlayClick = { tracks ->
+                        if (tracks.isNotEmpty()) viewModel.shufflePlay(tracks)
                     },
                     onToggleFavorite = { track -> viewModel.toggleFavorite(track) },
                     onAddToPlaylist = { playlistId, trackId ->
@@ -535,6 +557,9 @@ fun LibraryRootScreen(
                     onTrackClick = { track -> viewModel.playTrack(uiState.playlistTracks, track) },
                     onPlayAllClick = { tracks ->
                         if (tracks.isNotEmpty()) viewModel.playQueue(tracks)
+                    },
+                    onShufflePlayClick = { tracks ->
+                        if (tracks.isNotEmpty()) viewModel.shufflePlay(tracks)
                     },
                     onRemoveTrackFromPlaylist = { playlistId, trackId ->
                         viewModel.removeTrackFromPlaylist(playlistId, trackId)
@@ -599,8 +624,7 @@ fun LibraryRootScreen(
             onPlayQueueItem = { index -> viewModel.playQueueItemAt(index) },
             onRemoveQueueItem = { index -> viewModel.removeFromQueue(index) },
             onMoveQueueItem = { fromIndex, toIndex -> viewModel.moveQueueItem(fromIndex, toIndex) },
-            onClearQueue = { viewModel.clearQueue() },
-            onSetShuffleEnabled = { enabled -> viewModel.setShuffleEnabled(enabled) }
+            onClearQueue = { viewModel.clearQueue() }
         )
     }
 }

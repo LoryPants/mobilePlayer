@@ -5,6 +5,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
+import kotlin.random.Random
 
 class PlaybackQueueStateTest {
 
@@ -201,5 +202,96 @@ class PlaybackQueueStateTest {
         val cleared = selected.clear()
         assertEquals(emptyList<QueueItem>(), cleared.items)
         assertEquals(-1, cleared.currentIndex)
+        assertNull(cleared.originalOrderIds)
+    }
+
+    @Test
+    fun `replaceWithShuffled without startIndex creates full permutation and saves originalOrderIds`() {
+        val gen = sequentialIds()
+        val tracks = (1..6).map { track(it.toString()) }
+        val shuffled = PlaybackQueueState().replaceWithShuffled(
+            tracks = tracks,
+            startIndex = null,
+            random = Random(42),
+            idGenerator = gen
+        )
+
+        assertEquals(0, shuffled.currentIndex)
+        assertEquals(listOf("q-1", "q-2", "q-3", "q-4", "q-5", "q-6"), shuffled.originalOrderIds)
+        assertEquals(
+            tracks.map { it.id.value }.toSet(),
+            shuffled.items.map { it.track.id.value }.toSet()
+        )
+        assertEquals(6, shuffled.items.size)
+        assertNotEquals(listOf("1", "2", "3", "4", "5", "6"), shuffled.items.map { it.track.id.value })
+
+        val emptyShuffled = shuffled.replaceWithShuffled(emptyList())
+        assertEquals(emptyList<QueueItem>(), emptyShuffled.items)
+        assertEquals(-1, emptyShuffled.currentIndex)
+        assertNull(emptyShuffled.originalOrderIds)
+    }
+
+    @Test
+    fun `replaceWithShuffled with startIndex pins selected track at 0 and permutes rest`() {
+        val gen = sequentialIds()
+        val tracks = (1..6).map { track(it.toString()) }
+        val shuffled = PlaybackQueueState().replaceWithShuffled(
+            tracks = tracks,
+            startIndex = 3, // Track "4"
+            random = Random(7),
+            idGenerator = gen
+        )
+
+        assertEquals(0, shuffled.currentIndex)
+        assertEquals("4", shuffled.items.first().track.id.value)
+        assertEquals(listOf("q-1", "q-2", "q-3", "q-4", "q-5", "q-6"), shuffled.originalOrderIds)
+        assertEquals(6, shuffled.items.size)
+        assertEquals(
+            tracks.map { it.id.value }.toSet(),
+            shuffled.items.map { it.track.id.value }.toSet()
+        )
+        assertNotEquals(listOf("4", "1", "2", "3", "5", "6"), shuffled.items.map { it.track.id.value })
+    }
+
+    @Test
+    fun `shuffleRemaining keeps prefix untouched and permutes only unplayed tail`() {
+        val gen = sequentialIds()
+        val tracks = (1..7).map { track(it.toString()) }
+        val base = PlaybackQueueState().replaceWith(tracks, startIndex = 2, idGenerator = gen)
+
+        val shuffled = base.shuffleRemaining(random = Random(99))
+        assertEquals(2, shuffled.currentIndex)
+        // Prefix 0..2 untouched: tracks 1, 2, 3
+        assertEquals(listOf("1", "2", "3"), shuffled.items.take(3).map { it.track.id.value })
+        // Tail 3..6 contains exact same items 4..7 in permuted order
+        val tailIds = shuffled.items.drop(3).map { it.track.id.value }
+        assertEquals(setOf("4", "5", "6", "7"), tailIds.toSet())
+        assertEquals(4, tailIds.size)
+        assertNotEquals(listOf("4", "5", "6", "7"), tailIds)
+        assertEquals(listOf("q-1", "q-2", "q-3", "q-4", "q-5", "q-6", "q-7"), shuffled.originalOrderIds)
+
+        // Edge case: current is last item -> prefix untouched, no crash
+        val atLast = base.selectIndex(6).shuffleRemaining(random = Random(99))
+        assertEquals(6, atLast.currentIndex)
+        assertEquals(tracks.map { it.id.value }, atLast.items.map { it.track.id.value })
+    }
+
+    @Test
+    fun `restoreRemainingOrder restores original tail order and keeps newly appended tracks`() {
+        val gen = sequentialIds()
+        val tracks = (1..6).map { track(it.toString()) }
+        val base = PlaybackQueueState().replaceWith(tracks, startIndex = 1, idGenerator = gen)
+
+        val shuffledWithExtra = base
+            .shuffleRemaining(random = Random(123))
+            .append(listOf(track("7")), idGenerator = gen)
+
+        val restored = shuffledWithExtra.restoreRemainingOrder()
+        assertEquals(1, restored.currentIndex)
+        assertNull(restored.originalOrderIds)
+        // Prefix 0..1 untouched
+        assertEquals(listOf("1", "2"), restored.items.take(2).map { it.track.id.value })
+        // Tail restored in original order 3..6 + newly appended 7 at the end
+        assertEquals(listOf("3", "4", "5", "6", "7"), restored.items.drop(2).map { it.track.id.value })
     }
 }

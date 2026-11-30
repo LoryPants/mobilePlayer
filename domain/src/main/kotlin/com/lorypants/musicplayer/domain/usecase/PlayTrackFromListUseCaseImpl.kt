@@ -11,6 +11,10 @@ class PlayTrackFromListUseCaseImpl(
         val startIndex = tracks.indexOfFirst { it.id == selectedTrack.id }.let {
             if (it >= 0) it else 0
         }
-        return audioPlaybackPort.playQueue(tracks = tracks, startIndex = startIndex)
+        return audioPlaybackPort.playQueue(
+            tracks = tracks,
+            startIndex = startIndex,
+            preserveStartTrackOnShuffle = true
+        )
     }
 }

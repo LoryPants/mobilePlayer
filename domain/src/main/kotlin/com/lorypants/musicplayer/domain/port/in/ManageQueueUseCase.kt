@@ -4,6 +4,7 @@ import com.lorypants.musicplayer.domain.model.Track
 
 interface ManageQueueUseCase {
     fun playTracks(tracks: List<Track>, startIndex: Int = 0): Result<Unit>
+    fun shufflePlayTracks(tracks: List<Track>): Result<Unit>
     fun addTrackToQueue(track: Track): Result<Unit>
     fun addTracksToQueue(tracks: List<Track>): Result<Unit>
     fun playTrackNext(track: Track): Result<Unit>

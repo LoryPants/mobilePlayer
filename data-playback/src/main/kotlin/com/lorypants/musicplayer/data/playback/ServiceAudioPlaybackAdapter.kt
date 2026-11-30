@@ -37,6 +37,8 @@ class ServiceAudioPlaybackAdapter(
     private var controller: MediaController? = null
     private var queueState = PlaybackQueueState()
     private var pendingPlayWhenReady = false
+    private var isShuffleEnabled = false
+    private var lastKnownIndex = -1
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -48,6 +50,21 @@ class ServiceAudioPlaybackAdapter(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val ctrl = controller
+            if (ctrl != null &&
+                isShuffleEnabled &&
+                ctrl.repeatMode == Player.REPEAT_MODE_ALL &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                lastKnownIndex == queueState.items.lastIndex &&
+                ctrl.currentMediaItemIndex == 0 &&
+                queueState.items.size > 2
+            ) {
+                queueState = queueState.selectIndex(0).shuffleRemaining()
+                val updatedTail = queueState.items.drop(1).map { it.toMediaItem() }
+                if (ctrl.mediaItemCount >= 1) {
+                    ctrl.replaceMediaItems(1, ctrl.mediaItemCount, updatedTail)
+                }
+            }
             updatePlaybackState()
         }
 
@@ -60,6 +77,9 @@ class ServiceAudioPlaybackAdapter(
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (shuffleModeEnabled) {
+                controller?.shuffleModeEnabled = false
+            }
             updatePlaybackState()
         }
     }
@@ -75,6 +95,7 @@ class ServiceAudioPlaybackAdapter(
                 try {
                     val ctrl = controllerFuture.get()
                     controller = ctrl
+                    ctrl.shuffleModeEnabled = false
                     ctrl.addListener(playerListener)
                     if (queueState.items.isNotEmpty() && ctrl.mediaItemCount == 0) {
                         val mediaItems = queueState.items.map { it.toMediaItem() }
@@ -134,7 +155,8 @@ class ServiceAudioPlaybackAdapter(
                 currentTrack = currentItem?.track,
                 queue = queueState.items,
                 currentIndex = queueState.currentIndex,
-                durationMs = currentItem?.track?.durationMs ?: 0L
+                durationMs = currentItem?.track?.durationMs ?: 0L,
+                shuffleEnabled = isShuffleEnabled
             )
             return
         }
@@ -146,6 +168,7 @@ class ServiceAudioPlaybackAdapter(
         } else {
             queueState.currentIndex
         }
+        lastKnownIndex = resolvedIndex
         val currentTrack = queueState.items.getOrNull(resolvedIndex)?.track
 
         val repeatMode = when (ctrl.repeatMode) {
@@ -162,29 +185,57 @@ class ServiceAudioPlaybackAdapter(
             positionMs = ctrl.currentPosition.coerceAtLeast(0L),
             durationMs = ctrl.duration.takeIf { it > 0 } ?: (currentTrack?.durationMs ?: 0L),
             repeatMode = repeatMode,
-            shuffleEnabled = ctrl.shuffleModeEnabled
+            shuffleEnabled = isShuffleEnabled
         )
     }
 
-    override fun playQueue(tracks: List<Track>, startIndex: Int): Result<Unit> = runCatching {
-        queueState = queueState.replaceWith(tracks = tracks, startIndex = startIndex)
-        val ctrl = controller
-        if (queueState.items.isEmpty()) {
+    override fun playQueue(
+        tracks: List<Track>,
+        startIndex: Int,
+        preserveStartTrackOnShuffle: Boolean
+    ): Result<Unit> = runCatching {
+        if (tracks.isEmpty()) {
+            queueState = queueState.clear()
+            lastKnownIndex = -1
             pendingPlayWhenReady = false
-            ctrl?.stop()
-            ctrl?.clearMediaItems()
+            controller?.let { ctrl ->
+                ctrl.stop()
+                ctrl.clearMediaItems()
+            }
             updatePlaybackState()
             return@runCatching
         }
 
+        queueState = if (isShuffleEnabled) {
+            queueState.replaceWithShuffled(
+                tracks = tracks,
+                startIndex = if (preserveStartTrackOnShuffle) startIndex else null
+            )
+        } else {
+            queueState.replaceWith(tracks = tracks, startIndex = startIndex)
+        }
+        lastKnownIndex = queueState.currentIndex
         pendingPlayWhenReady = true
+
+        val ctrl = controller
         val mediaItems = queueState.items.map { it.toMediaItem() }
         if (ctrl != null) {
+            ctrl.shuffleModeEnabled = false
             ctrl.setMediaItems(mediaItems, queueState.currentIndex, 0L)
             ctrl.prepare()
             ctrl.play()
         }
         updatePlaybackState()
+    }
+
+    override fun shufflePlayQueue(tracks: List<Track>): Result<Unit> = runCatching {
+        if (tracks.isEmpty()) return@runCatching
+        isShuffleEnabled = true
+        playQueue(
+            tracks = tracks,
+            startIndex = 0,
+            preserveStartTrackOnShuffle = false
+        ).getOrThrow()
     }
 
     override fun enqueueTracks(tracks: List<Track>): Result<Unit> = runCatching {
@@ -232,6 +283,7 @@ class ServiceAudioPlaybackAdapter(
     override fun playQueueItemAt(index: Int): Result<Unit> = runCatching {
         if (index !in queueState.items.indices) return@runCatching
         queueState = queueState.selectIndex(index)
+        lastKnownIndex = index
         pendingPlayWhenReady = true
         controller?.let { ctrl ->
             ctrl.seekTo(index, 0L)
@@ -247,6 +299,7 @@ class ServiceAudioPlaybackAdapter(
         if (index !in queueState.items.indices) return@runCatching
         syncCurrentIndexFromController()
         queueState = queueState.removeAt(index)
+        lastKnownIndex = queueState.currentIndex
         val ctrl = controller
         if (queueState.items.isEmpty()) {
             pendingPlayWhenReady = false
@@ -267,12 +320,14 @@ class ServiceAudioPlaybackAdapter(
         }
         syncCurrentIndexFromController()
         queueState = queueState.move(fromIndex, toIndex)
+        lastKnownIndex = queueState.currentIndex
         controller?.moveMediaItem(fromIndex, toIndex)
         updatePlaybackState()
     }
 
     override fun clearQueue(): Result<Unit> = runCatching {
         queueState = queueState.clear()
+        lastKnownIndex = -1
         pendingPlayWhenReady = false
         controller?.let { ctrl ->
             ctrl.stop()
@@ -335,12 +390,31 @@ class ServiceAudioPlaybackAdapter(
     }
 
     override fun setShuffleEnabled(enabled: Boolean): Result<Unit> = runCatching {
-        controller?.shuffleModeEnabled = enabled
+        if (enabled == isShuffleEnabled) return@runCatching
+        isShuffleEnabled = enabled
+        syncCurrentIndexFromController()
+        queueState = if (enabled) {
+            queueState.shuffleRemaining()
+        } else {
+            queueState.restoreRemainingOrder()
+        }
+
+        val ctrl = controller
+        val tailStart = queueState.currentIndex + 1
+        if (ctrl != null && tailStart >= 0 && tailStart <= ctrl.mediaItemCount) {
+            val updatedTail = if (tailStart < queueState.items.size) {
+                queueState.items.subList(tailStart, queueState.items.size).map { it.toMediaItem() }
+            } else {
+                emptyList()
+            }
+            ctrl.replaceMediaItems(tailStart, ctrl.mediaItemCount, updatedTail)
+        }
         updatePlaybackState()
     }
 
     override fun release(): Result<Unit> = runCatching {
         queueState = queueState.clear()
+        lastKnownIndex = -1
         pendingPlayWhenReady = false
         controller?.run {
             pause()

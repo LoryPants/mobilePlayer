@@ -24,11 +24,23 @@ class ManageQueueUseCaseImplTest {
         var lastIndex: Int = -1
         var lastFromIndex: Int = -1
         var lastToIndex: Int = -1
+        var lastPreserveStartTrackOnShuffle: Boolean = false
 
-        override fun playQueue(tracks: List<Track>, startIndex: Int): Result<Unit> {
+        override fun playQueue(
+            tracks: List<Track>,
+            startIndex: Int,
+            preserveStartTrackOnShuffle: Boolean
+        ): Result<Unit> {
             calls.add("playQueue")
             lastTracks = tracks
             lastStartIndex = startIndex
+            lastPreserveStartTrackOnShuffle = preserveStartTrackOnShuffle
+            return Result.success(Unit)
+        }
+
+        override fun shufflePlayQueue(tracks: List<Track>): Result<Unit> {
+            calls.add("shufflePlayQueue")
+            lastTracks = tracks
             return Result.success(Unit)
         }
 
@@ -99,6 +111,9 @@ class ManageQueueUseCaseImplTest {
         assertEquals(listOf(t1, t2), port.lastTracks)
         assertEquals(1, port.lastStartIndex)
 
+        assertTrue(useCase.shufflePlayTracks(listOf(t1, t2)).isSuccess)
+        assertEquals(listOf(t1, t2), port.lastTracks)
+
         assertTrue(useCase.addTrackToQueue(t1).isSuccess)
         assertEquals(listOf(t1), port.lastTracks)
 
@@ -126,6 +141,7 @@ class ManageQueueUseCaseImplTest {
         assertEquals(
             listOf(
                 "playQueue",
+                "shufflePlayQueue",
                 "enqueueTracks",
                 "enqueueTracks",
                 "enqueueTracksNext",
@@ -140,10 +156,11 @@ class ManageQueueUseCaseImplTest {
     }
 
     @Test
-    fun `empty track lists for add and insertNext do not call port`() {
+    fun `empty track lists for shufflePlay, add, and insertNext do not call port`() {
         val port = FakeAudioPlaybackPort()
         val useCase = ManageQueueUseCaseImpl(port)
 
+        assertTrue(useCase.shufflePlayTracks(emptyList()).isSuccess)
         assertTrue(useCase.addTracksToQueue(emptyList()).isSuccess)
         assertTrue(useCase.playTracksNext(emptyList()).isSuccess)
         assertTrue(port.calls.isEmpty())

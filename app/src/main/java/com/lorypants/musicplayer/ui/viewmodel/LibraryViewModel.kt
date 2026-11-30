@@ -332,6 +332,10 @@ class LibraryViewModel(
         manageQueueUseCase.playTracks(tracks = tracks, startIndex = startIndex)
     }
 
+    fun shufflePlay(tracks: List<Track>) {
+        manageQueueUseCase.shufflePlayTracks(tracks)
+    }
+
     fun addTrackToQueue(track: Track) {
         manageQueueUseCase.addTrackToQueue(track)
     }

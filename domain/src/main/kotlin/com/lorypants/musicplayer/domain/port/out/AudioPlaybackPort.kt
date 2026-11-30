@@ -7,7 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface AudioPlaybackPort {
     val playbackState: StateFlow<PlaybackState>
-    fun playQueue(tracks: List<Track>, startIndex: Int = 0): Result<Unit>
+    fun playQueue(
+        tracks: List<Track>,
+        startIndex: Int = 0,
+        preserveStartTrackOnShuffle: Boolean = false
+    ): Result<Unit>
+    fun shufflePlayQueue(tracks: List<Track>): Result<Unit>
     fun enqueueTracks(tracks: List<Track>): Result<Unit>
     fun enqueueTracksNext(tracks: List<Track>): Result<Unit>
     fun playQueueItemAt(index: Int): Result<Unit>

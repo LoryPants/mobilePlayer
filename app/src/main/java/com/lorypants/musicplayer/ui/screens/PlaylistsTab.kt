@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,6 +115,7 @@ fun PlaylistsTab(
     onDeletePlaylist: (PlaylistId) -> Unit,
     onTrackClick: (Track) -> Unit,
     onPlayAllClick: (List<Track>) -> Unit,
+    onShufflePlayClick: (List<Track>) -> Unit,
     onRemoveTrackFromPlaylist: (PlaylistId, TrackId) -> Unit,
     onAddTracksToPlaylist: (PlaylistId, List<TrackId>) -> Unit,
     onRemoveTracksFromPlaylist: (PlaylistId, List<TrackId>) -> Unit,
@@ -144,6 +146,7 @@ fun PlaylistsTab(
             onBackClick = onBackClick,
             onTrackClick = onTrackClick,
             onPlayAllClick = { onPlayAllClick(playlistTracks) },
+            onShufflePlayClick = { onShufflePlayClick(playlistTracks) },
             onRenamePlaylist = { newName -> onRenamePlaylist(selectedPlaylist.id, newName) },
             onDeletePlaylist = {
                 onDeletePlaylist(selectedPlaylist.id)
@@ -254,6 +257,7 @@ fun PlaylistDetailView(
     onBackClick: () -> Unit,
     onTrackClick: (Track) -> Unit,
     onPlayAllClick: () -> Unit,
+    onShufflePlayClick: () -> Unit,
     onRenamePlaylist: (String) -> Unit,
     onDeletePlaylist: () -> Unit,
     onRemoveTrack: (TrackId) -> Unit,
@@ -406,6 +410,16 @@ fun PlaylistDetailView(
                             onDismissRequest = { showOptionsDropdown = false }
                         ) {
                             if (tracks.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Riproduci in ordine casuale") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Shuffle, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        showOptionsDropdown = false
+                                        onShufflePlayClick()
+                                    }
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Aggiungi alla coda") },
                                     leadingIcon = {

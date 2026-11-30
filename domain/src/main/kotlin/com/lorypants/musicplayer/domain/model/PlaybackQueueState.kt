@@ -1,15 +1,17 @@
 package com.lorypants.musicplayer.domain.model
 
 import java.util.UUID
+import kotlin.random.Random
 
 /**
  * Immutable representation of the active playback queue and current item index,
- * providing deterministic operations for replacing, appending, inserting next,
+ * providing deterministic operations for replacing, shuffling, appending, inserting next,
  * removing, and reordering queued tracks.
  */
 data class PlaybackQueueState(
     val items: List<QueueItem> = emptyList(),
-    val currentIndex: Int = -1
+    val currentIndex: Int = -1,
+    val originalOrderIds: List<String>? = null
 ) {
     val currentItem: QueueItem?
         get() = items.getOrNull(currentIndex)
@@ -27,7 +29,65 @@ data class PlaybackQueueState(
         }
         return PlaybackQueueState(
             items = newItems,
-            currentIndex = startIndex.coerceIn(0, newItems.lastIndex)
+            currentIndex = startIndex.coerceIn(0, newItems.lastIndex),
+            originalOrderIds = null
+        )
+    }
+
+    fun replaceWithShuffled(
+        tracks: List<Track>,
+        startIndex: Int? = null,
+        random: Random = Random.Default,
+        idGenerator: () -> String = { UUID.randomUUID().toString() }
+    ): PlaybackQueueState {
+        if (tracks.isEmpty()) {
+            return PlaybackQueueState()
+        }
+        val createdItems = tracks.map { track ->
+            QueueItem(id = idGenerator(), track = track)
+        }
+        val originalIds = createdItems.map { it.id }
+
+        val permutedItems = if (startIndex != null && startIndex in createdItems.indices) {
+            val selected = createdItems[startIndex]
+            val remaining = createdItems.filterIndexed { idx, _ -> idx != startIndex }.shuffled(random)
+            listOf(selected) + remaining
+        } else {
+            createdItems.shuffled(random)
+        }
+
+        return PlaybackQueueState(
+            items = permutedItems,
+            currentIndex = 0,
+            originalOrderIds = originalIds
+        )
+    }
+
+    fun shuffleRemaining(random: Random = Random.Default): PlaybackQueueState {
+        val baseOriginalIds = originalOrderIds ?: items.map { it.id }
+        if (items.isEmpty() || currentIndex !in items.indices || currentIndex >= items.lastIndex) {
+            return copy(originalOrderIds = baseOriginalIds)
+        }
+        val prefix = items.subList(0, currentIndex + 1)
+        val tail = items.subList(currentIndex + 1, items.size).shuffled(random)
+        return copy(
+            items = prefix + tail,
+            originalOrderIds = baseOriginalIds
+        )
+    }
+
+    fun restoreRemainingOrder(): PlaybackQueueState {
+        val savedOrder = originalOrderIds
+        if (savedOrder == null || items.isEmpty() || currentIndex !in items.indices || currentIndex >= items.lastIndex) {
+            return copy(originalOrderIds = null)
+        }
+        val orderMap = savedOrder.withIndex().associate { (idx, id) -> id to idx }
+        val prefix = items.subList(0, currentIndex + 1)
+        val tail = items.subList(currentIndex + 1, items.size)
+            .sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
+        return copy(
+            items = prefix + tail,
+            originalOrderIds = null
         )
     }
 
@@ -46,9 +106,11 @@ data class PlaybackQueueState(
         } else {
             currentIndex.coerceIn(0, items.lastIndex)
         }
+        val updatedOriginalIds = originalOrderIds?.plus(addedItems.map { it.id })
         return PlaybackQueueState(
             items = items + addedItems,
-            currentIndex = nextIndex
+            currentIndex = nextIndex,
+            originalOrderIds = updatedOriginalIds
         )
     }
 
@@ -63,16 +125,23 @@ data class PlaybackQueueState(
             QueueItem(id = idGenerator(), track = track)
         }
         if (items.isEmpty()) {
-            return PlaybackQueueState(items = addedItems, currentIndex = 0) to 0
+            val updatedOriginalIds = originalOrderIds?.plus(addedItems.map { it.id })
+            return PlaybackQueueState(
+                items = addedItems,
+                currentIndex = 0,
+                originalOrderIds = updatedOriginalIds
+            ) to 0
         }
         val safeCurrent = currentIndex.coerceIn(-1, items.lastIndex)
         val insertIndex = (safeCurrent + 1).coerceIn(0, items.size)
         val updatedItems = items.toMutableList().apply {
             addAll(insertIndex, addedItems)
         }
+        val updatedOriginalIds = originalOrderIds?.plus(addedItems.map { it.id })
         return PlaybackQueueState(
             items = updatedItems,
-            currentIndex = if (currentIndex in items.indices) currentIndex else 0
+            currentIndex = if (currentIndex in items.indices) currentIndex else 0,
+            originalOrderIds = updatedOriginalIds
         ) to insertIndex
     }
 
@@ -80,6 +149,7 @@ data class PlaybackQueueState(
         if (index !in items.indices) {
             return this
         }
+        val removedId = items[index].id
         val updatedItems = items.toMutableList().apply {
             removeAt(index)
         }
@@ -92,9 +162,11 @@ data class PlaybackQueueState(
             index == currentIndex -> currentIndex.coerceAtMost(updatedItems.lastIndex)
             else -> currentIndex.coerceAtMost(updatedItems.lastIndex)
         }
+        val updatedOriginalIds = originalOrderIds?.filterNot { it == removedId }
         return PlaybackQueueState(
             items = updatedItems,
-            currentIndex = nextIndex
+            currentIndex = nextIndex,
+            originalOrderIds = updatedOriginalIds
         )
     }
 
@@ -113,7 +185,7 @@ data class PlaybackQueueState(
             fromIndex > currentIndex && toIndex <= currentIndex -> currentIndex + 1
             else -> currentIndex
         }
-        return PlaybackQueueState(
+        return copy(
             items = updatedItems,
             currentIndex = nextIndex
         )

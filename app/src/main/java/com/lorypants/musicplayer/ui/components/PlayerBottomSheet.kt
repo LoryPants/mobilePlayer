@@ -137,7 +137,6 @@ fun PlayerBottomSheet(
                     onRemoveQueueItem = onRemoveQueueItem,
                     onMoveQueueItem = onMoveQueueItem,
                     onClearQueue = onClearQueue,
-                    onSetShuffleEnabled = onSetShuffleEnabled,
                     onBackClick = { showQueue = false }
                 )
             }

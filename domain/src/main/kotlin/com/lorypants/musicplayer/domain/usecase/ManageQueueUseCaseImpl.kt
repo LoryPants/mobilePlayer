@@ -15,6 +15,11 @@ class ManageQueueUseCaseImpl(
         return audioPlaybackPort.playQueue(tracks = tracks, startIndex = startIndex)
     }
 
+    override fun shufflePlayTracks(tracks: List<Track>): Result<Unit> {
+        if (tracks.isEmpty()) return Result.success(Unit)
+        return audioPlaybackPort.shufflePlayQueue(tracks)
+    }
+
     override fun addTrackToQueue(track: Track): Result<Unit> {
         return audioPlaybackPort.enqueueTracks(listOf(track))
     }

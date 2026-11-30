@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +36,7 @@ fun FavoritesTab(
     currentPlayingTrackId: TrackId?,
     onTrackClick: (Track) -> Unit,
     onPlayAllClick: (List<Track>) -> Unit,
+    onShufflePlayClick: (List<Track>) -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (PlaylistId, TrackId) -> Unit,
     onAddToQueue: (Track) -> Unit,
@@ -71,6 +73,12 @@ fun FavoritesTab(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                         contentDescription = "Aggiungi alla coda"
+                    )
+                }
+                IconButton(onClick = { onShufflePlayClick(favoriteTracks) }) {
+                    Icon(
+                        imageVector = Icons.Default.Shuffle,
+                        contentDescription = "Riproduci in ordine casuale"
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
