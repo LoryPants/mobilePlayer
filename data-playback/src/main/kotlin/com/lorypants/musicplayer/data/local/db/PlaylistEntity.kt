@@ -9,5 +9,6 @@ data class PlaylistEntity(
     val playlistId: String,
     val name: String,
     val createdAt: Long = System.currentTimeMillis(),
-    val customArtworkUri: String? = null
+    val customArtworkUri: String? = null,
+    val folderUri: String? = null
 )

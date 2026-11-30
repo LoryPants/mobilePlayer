@@ -258,7 +258,18 @@ class LibraryViewModel(
 
     fun selectFolder(folderUri: String?) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                    selectedAlbum = null,
+                    albumTracks = emptyList(),
+                    selectedArtist = null,
+                    artistTracks = emptyList(),
+                    selectedPlaylist = null,
+                    playlistTracks = emptyList()
+                )
+            }
             val result = musicCatalogPort.setSelectedFolder(folderUri)
             _uiState.update {
                 it.copy(

@@ -34,7 +34,11 @@ class MusicPlayerContainer(context: Context) {
     val playbackQueueStoragePort: PlaybackQueueStoragePort = PlaybackQueuePreferences(appContext)
 
     val musicCatalogPort: MusicCatalogPort = MusicCatalogRepositoryImpl(scanner, libraryDao, folderPreferences)
-    val libraryPreferencesPort: LibraryPreferencesPort = LibraryPreferencesRepositoryImpl(libraryDao, musicCatalogPort)
+    val libraryPreferencesPort: LibraryPreferencesPort = LibraryPreferencesRepositoryImpl(
+        libraryDao = libraryDao,
+        musicCatalogPort = musicCatalogPort,
+        folderPreferences = folderPreferences
+    )
     val audioPlaybackPort: AudioPlaybackPort = ServiceAudioPlaybackAdapter(
         context = appContext,
         queueStorage = playbackQueueStoragePort
